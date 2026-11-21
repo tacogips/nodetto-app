@@ -88,6 +88,10 @@ import type {
   BreadboardBatterySemantic,
   BreadboardNetlistSemantic,
 } from "./semantics/breadboard.ts";
+import type {
+  KeyboardKeySemantic,
+  KeyboardLayoutSemantic,
+} from "./semantics/keyboard.ts";
 
 export * from "./semantics/connectors.ts";
 export * from "./semantics/erd.ts";
@@ -96,6 +100,7 @@ export * from "./semantics/drawing.ts";
 export * from "./semantics/design.ts";
 export * from "./semantics/bpmn.ts";
 export * from "./semantics/breadboard.ts";
+export * from "./semantics/keyboard.ts";
 export * from "./semantics/table.ts";
 export * from "./semantics/document.ts";
 
@@ -178,6 +183,8 @@ export interface SemanticByType {
   "pcb.via": PcbViaSemantic;
   "pcb.zone": PcbZoneSemantic;
   "pcb.graphic": PcbGraphicSemantic;
+  "keyboard.layout": KeyboardLayoutSemantic;
+  "keyboard.key": KeyboardKeySemantic;
 }
 
 export type ElementType = keyof SemanticByType;

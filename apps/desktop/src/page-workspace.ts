@@ -7,6 +7,7 @@ export const DEDICATED_WORKSPACES: Readonly<
   bpmn: "bpmn",
   breadboard: "breadboard",
   pcb: "pcb",
+  keyboard: "keyboard",
 };
 
 export const DEDICATED_PAGE_NAMES: Readonly<Partial<Record<PageKind, string>>> =
@@ -14,6 +15,7 @@ export const DEDICATED_PAGE_NAMES: Readonly<Partial<Record<PageKind, string>>> =
     bpmn: "Process",
     breadboard: "Breadboard",
     pcb: "PCB",
+    keyboard: "Keyboard",
   };
 
 export function dedicatedWorkspaceFor(

@@ -44,6 +44,8 @@ describe("registry contents", () => {
         "erd.function",
         "erd.procedure",
         "image.raster",
+        "keyboard.key",
+        "keyboard.layout",
         "ui.control",
         "ui.icon",
         "design.token",

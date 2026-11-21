@@ -37,6 +37,23 @@ export function createCreationTools(
       circuit.placeBreadboardWirePoint(point);
       return;
     }
+    if (
+      creation.type === "keyboard.layout" ||
+      creation.type === "keyboard.key"
+    ) {
+      const id = editor.createKeyboardElement(
+        creation.type,
+        point,
+        typeof creation.semantic === "object" && creation.semantic !== null
+          ? (creation.semantic as Readonly<Record<string, unknown>>)
+          : undefined,
+      );
+      if (id) {
+        editor.selection.set([id]);
+        options.setTool(Tool.Select);
+      }
+      return;
+    }
     if (creation.type.startsWith("breadboard.")) {
       const id = editor.createBreadboardPart(
         creation.type as BreadboardElementType,

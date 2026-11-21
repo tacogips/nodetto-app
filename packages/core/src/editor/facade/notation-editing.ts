@@ -49,8 +49,48 @@ import {
   roundPcbTrackInput,
 } from "../../pcb-board/edit.ts";
 import { PageEditing } from "./page-editing.ts";
+import {
+  placeKeyboardKey,
+  placeKeyboardLayout,
+} from "../../keyboard/placement.ts";
 
 export class NotationEditing extends PageEditing {
+  // -------------------------------------------------------------- keyboard
+
+  /**
+   * Place a keyboard tool at `at` on the current page: a layout drops a grid
+   * (semantic: columns, rows, thumbKeys); a key joins the layout under or
+   * nearest the point (semantic: width, role). Returns the id to select.
+   */
+  createKeyboardElement(
+    type: "keyboard.layout" | "keyboard.key",
+    at: Vec,
+    semantic: Readonly<Record<string, unknown>> = {},
+    applyOptions: ApplyOptions = {},
+  ): ElementId | null {
+    const number = (name: string) =>
+      typeof semantic[name] === "number" ? (semantic[name] as number) : undefined;
+    const snapshot = this.store.getSnapshot();
+    const placement =
+      type === "keyboard.layout"
+        ? placeKeyboardLayout(snapshot, this.currentPageId, at, {
+            ...(number("columns") === undefined
+              ? {}
+              : { columns: number("columns") }),
+            ...(number("rows") === undefined ? {} : { rows: number("rows") }),
+            ...(number("thumbKeys") === undefined
+              ? {}
+              : { thumbKeys: number("thumbKeys") }),
+          })
+        : placeKeyboardKey(snapshot, this.currentPageId, at, {
+            ...(number("width") === undefined ? {} : { width: number("width") }),
+            ...(semantic["role"] === "thumb" ? { role: "thumb" as const } : {}),
+          });
+    if (!placement.commands.length) return null;
+    this.apply(placement.commands, applyOptions);
+    return placement.selectId;
+  }
+
   // ------------------------------------------------------------ breadboard
 
   createBreadboardPart(

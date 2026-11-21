@@ -430,6 +430,22 @@ export {
   type PcbXY,
   type PcbZoneSemantic,
 } from "./pcb.ts";
+export {
+  KEYBOARD_ELEMENT_TYPES,
+  KEYBOARD_KEY_ROLES,
+  KEYBOARD_MIRROR_MODES,
+  KEYBOARD_PAGE_SCALE,
+  KEYBOARD_SWITCHES,
+  KEYBOARD_SWITCH_BODY_MM,
+  KEYBOARD_SWITCH_PITCH,
+  isKeyboardElementType,
+  type KeyboardElementType,
+  type KeyboardKeyRole,
+  type KeyboardKeySemantic,
+  type KeyboardLayoutSemantic,
+  type KeyboardMirrorMode,
+  type KeyboardSwitch,
+} from "./semantics/keyboard.ts";
 
 export type {
   SlideSide,

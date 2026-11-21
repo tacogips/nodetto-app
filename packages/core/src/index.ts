@@ -373,6 +373,7 @@ export * from "./table-sheet/index.ts";
 export * from "./breadboard/index.ts";
 export * from "./text-layout-lint/index.ts";
 export * from "./pcb-board/index.ts";
+export * from "./keyboard/index.ts";
 export {
   NODE_DEFAULT_HEIGHT,
   NODE_DEFAULT_WIDTH,
@@ -734,6 +735,8 @@ export {
   BREADBOARD_TOOLS,
   PCB_TOOLS,
   PCB_CREATIONS,
+  KEYBOARD_TOOLS,
+  KEYBOARD_CREATIONS,
   canUseTool,
   creationFor,
   componentRelationshipFor,
@@ -743,6 +746,7 @@ export {
   type ToolKind,
   type BpmnToolKind,
   type BreadboardToolKind,
+  type KeyboardToolKind,
   type PcbToolKind,
   type CreationTool,
 } from "./tools.ts";

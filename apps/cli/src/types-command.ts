@@ -116,6 +116,7 @@ const TYPICAL: Readonly<Record<PageKind, readonly string[]>> = {
     "pcb.zone",
     "pcb.graphic",
   ],
+  keyboard: ["keyboard.layout", "keyboard.key", "text.note"],
 };
 
 function isPageKind(value: string): value is PageKind {

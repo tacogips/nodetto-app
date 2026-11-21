@@ -36,6 +36,7 @@ const GOLDEN = [
   "bpmn",
   "breadboard",
   "pcb",
+  "keyboard",
   "ui-icon",
   "slide-settings",
   "document-pages",

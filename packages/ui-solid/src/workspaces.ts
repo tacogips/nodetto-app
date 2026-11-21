@@ -127,6 +127,18 @@ export const WORKSPACES = [
     ],
   },
   {
+    id: "keyboard",
+    label: "Keyboard",
+    design: false,
+    shapes: false,
+    tools: [
+      { tool: Tool.KeyboardLayout, label: "Layout (6x3 + 3)" },
+      { tool: Tool.KeyboardKey, label: "Key 1u" },
+      { tool: Tool.KeyboardKeyWide, label: "Key 1.5u" },
+      { tool: Tool.KeyboardThumb, label: "Thumb key" },
+    ],
+  },
+  {
     id: "state",
     label: "State transition",
     design: false,

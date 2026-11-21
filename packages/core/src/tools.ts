@@ -55,6 +55,10 @@ export const Tool = {
   BreadboardWire: "breadboard:wire",
   PcbTrack: "pcb:track",
   PcbVia: "pcb:via",
+  KeyboardLayout: "keyboard:layout",
+  KeyboardKey: "keyboard:key",
+  KeyboardKeyWide: "keyboard:key-1.5u",
+  KeyboardThumb: "keyboard:thumb",
 
   Select: "select",
   Hand: "hand",
@@ -274,6 +278,28 @@ export type PcbToolKind = (typeof PCB_TOOLS)[number];
 export const PCB_CREATIONS: Readonly<Record<PcbToolKind, CreationTool>> = {
   [Tool.PcbTrack]: { type: "pcb.track" },
   [Tool.PcbVia]: { type: "pcb.via" },
+};
+
+export const KEYBOARD_TOOLS = [
+  Tool.KeyboardLayout,
+  Tool.KeyboardKey,
+  Tool.KeyboardKeyWide,
+  Tool.KeyboardThumb,
+] as const;
+export type KeyboardToolKind = (typeof KEYBOARD_TOOLS)[number];
+export const KEYBOARD_CREATIONS: Readonly<
+  Record<KeyboardToolKind, CreationTool>
+> = {
+  [Tool.KeyboardLayout]: {
+    type: "keyboard.layout",
+    semantic: { columns: 6, rows: 3, thumbKeys: 3 },
+  },
+  [Tool.KeyboardKey]: { type: "keyboard.key", semantic: { width: 1 } },
+  [Tool.KeyboardKeyWide]: { type: "keyboard.key", semantic: { width: 1.5 } },
+  [Tool.KeyboardThumb]: {
+    type: "keyboard.key",
+    semantic: { width: 1, role: "thumb" },
+  },
 };
 
 const BREADBOARD_CREATIONS: Readonly<Record<BreadboardToolKind, CreationTool>> =
@@ -539,6 +565,11 @@ export function creationFor(tool: ToolKind): CreationTool | null {
     case Tool.PcbTrack:
     case Tool.PcbVia:
       return PCB_CREATIONS[tool];
+    case Tool.KeyboardLayout:
+    case Tool.KeyboardKey:
+    case Tool.KeyboardKeyWide:
+    case Tool.KeyboardThumb:
+      return KEYBOARD_CREATIONS[tool];
     case Tool.BpmnPool:
     case Tool.BpmnPoolCollapsed:
     case Tool.BpmnLane:

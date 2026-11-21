@@ -43,6 +43,7 @@ test("all registered types accept their mapped label or report no label", () => 
       "parent",
       "attachedTo",
       "source",
+      "layout",
     ]) {
       if (semantic[key] === "") semantic[key] = "target";
       else if (isPlainObject(semantic[key]) && semantic[key].table === "")

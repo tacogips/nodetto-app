@@ -34,6 +34,7 @@ export const PAGE_KINDS = [
   "bpmn",
   "breadboard",
   "pcb",
+  "keyboard",
 ] as const;
 
 export type PageKind = (typeof PAGE_KINDS)[number];
@@ -57,6 +58,7 @@ export const PAGE_MODES = [
   "bpmn",
   "breadboard",
   "pcb",
+  "keyboard",
   "all",
 ] as const;
 
@@ -67,6 +69,7 @@ const DEDICATED_PAGE_MODES: Readonly<Partial<Record<string, PageMode>>> = {
   bpmn: "bpmn",
   breadboard: "breadboard",
   pcb: "pcb",
+  keyboard: "keyboard",
 };
 
 /** Notation pages open in their notation's mode until another is chosen. */

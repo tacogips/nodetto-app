@@ -56,7 +56,13 @@ import { PCB_BOARD_COLOR } from "../pcb-board/view.ts";
 import type { Store } from "../store.ts";
 import { markerDefs, renderConnector } from "./connectors.ts";
 import { fmt, tag, text, wrap } from "./markup.ts";
-import { renderNotationPrimitive } from "./notation.ts";
+import { renderKeyboardGhosts, renderNotationPrimitive } from "./notation.ts";
+import { keysByLayout } from "../keyboard/frame.ts";
+import {
+  layoutGeometry,
+  type KeyboardLayoutGeometry,
+} from "../keyboard/geometry.ts";
+import { keyboardGhostBounds } from "../keyboard/notation.ts";
 import { effectPrimitives, gradientDefinition } from "./paint.ts";
 import { renderShape } from "./shapes.ts";
 import {
@@ -146,6 +152,11 @@ export function renderElementsSvg(
     if (!activeNetlists.has(element.page))
       activeNetlists.set(element.page, element.id);
   }
+  let keyboardKeys: ReturnType<typeof keysByLayout> | undefined;
+  const keyboardGhosts = (layout: Element): KeyboardLayoutGeometry => {
+    keyboardKeys ??= keysByLayout(elements);
+    return layoutGeometry(layout, keyboardKeys.get(layout.id) ?? []);
+  };
   for (const element of elements) {
     if (
       element.type === "edge.generic" &&
@@ -267,6 +278,16 @@ export function renderElementsSvg(
               activeNetlists.get(element.page) !== element.id,
           })
         : undefined;
+      const ghostGeometry =
+        element.type === "keyboard.layout" &&
+        (element.semantic as { mirror?: string }).mirror === "linked"
+          ? keyboardGhosts(element)
+          : undefined;
+      const ghosts = ghostGeometry ? renderKeyboardGhosts(ghostGeometry) : "";
+      const ghostBox = ghostGeometry
+        ? keyboardGhostBounds(ghostGeometry)
+        : null;
+      if (ghostBox) boxes.push(ghostBox);
       const uprightLabels = breadboard?.labels.length
         ? wrap(
             "g",
@@ -286,7 +307,9 @@ export function renderElementsSvg(
             box,
             renderShape(element, box, theme, options.resolveAsset, breadboard),
             filter,
-          ) + uprightLabels,
+          ) +
+            uprightLabels +
+            ghosts,
         ),
       );
       renderedKinds.set(element.id, "shape");

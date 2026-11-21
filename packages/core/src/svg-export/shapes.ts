@@ -6,6 +6,7 @@ import {
   type FrameSemantic,
   type ImageSemantic,
   isBreadboardElementType,
+  isKeyboardElementType,
   isPcbElementType,
   type PathSemantic,
   UmlComponentType,
@@ -40,6 +41,7 @@ import { fmt, readString, tag, text, wrap } from "./markup.ts";
 import {
   renderBpmnShape,
   renderBreadboardShape,
+  renderKeyboardShape,
   renderNotationPrimitive,
 } from "./notation.ts";
 import { styled, textStyled } from "./paint.ts";
@@ -69,6 +71,8 @@ export function renderShape(
     return renderBreadboardShape(element, box, breadboard);
   if (isBpmnShapeType(element.type)) return renderBpmnShape(element, box);
   if (isPcbElementType(element.type)) return renderPcbShape(element);
+  if (isKeyboardElementType(element.type))
+    return renderKeyboardShape(element, box);
   switch (element.type) {
     case "draw.path": {
       const geometry = compoundPathGeometry(element);

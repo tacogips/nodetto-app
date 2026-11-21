@@ -1,8 +1,13 @@
-// BPMN, breadboard and state notation primitives as SVG.
+// BPMN, breadboard, keyboard and state notation primitives as SVG.
 
 import type { Element } from "@nodetto/ir";
 import { bpmnNotation, type NotationPrimitive } from "../bpmn/notation.ts";
 import { breadboardNotation } from "../breadboard/notation.ts";
+import {
+  keyboardGhostNotation,
+  keyboardNotation,
+} from "../keyboard/notation.ts";
+import type { KeyboardLayoutGeometry } from "../keyboard/geometry.ts";
 import type { Box } from "../geometry.ts";
 import { escapeXml, fmt, tag, wrap } from "./markup.ts";
 
@@ -97,5 +102,31 @@ export function renderBpmnShape(element: Element, box: Box): string {
     "g",
     { transform: `translate(${fmt(box.x)} ${fmt(box.y)})` },
     primitives.map((primitive) => renderNotationPrimitive(primitive)).join(""),
+  );
+}
+
+export function renderKeyboardShape(element: Element, box: Box): string {
+  return wrap(
+    "g",
+    { transform: `translate(${fmt(box.x)} ${fmt(box.y)})` },
+    keyboardNotation(element, box)
+      .body.map((primitive) => renderNotationPrimitive(primitive, "keyboard"))
+      .join(""),
+  );
+}
+
+/** The dashed ghost half of a linked layout, in page space. */
+export function renderKeyboardGhosts(geometry: KeyboardLayoutGeometry): string {
+  const primitives = keyboardGhostNotation(geometry);
+  if (!primitives.length) return "";
+  return wrap(
+    "g",
+    {
+      "data-keyboard-ghosts": geometry.layoutId,
+      transform: `translate(${fmt(geometry.origin.x)} ${fmt(geometry.origin.y)})`,
+    },
+    primitives
+      .map((primitive) => renderNotationPrimitive(primitive, "keyboard"))
+      .join(""),
   );
 }

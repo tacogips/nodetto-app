@@ -327,6 +327,13 @@ export const PCB_SHAPES: readonly ShapePaletteItem[] = [
   { tool: Tool.PcbVia, label: "Via", icon: "ellipse" },
 ];
 
+export const KEYBOARD_SHAPES: readonly ShapePaletteItem[] = [
+  { tool: Tool.KeyboardLayout, label: "Layout (6x3 + 3)", icon: "board" },
+  { tool: Tool.KeyboardKey, label: "Key 1u", icon: "rect" },
+  { tool: Tool.KeyboardKeyWide, label: "Key 1.5u", icon: "rect" },
+  { tool: Tool.KeyboardThumb, label: "Thumb key", icon: "rect" },
+];
+
 export const INTERACTION_SHAPES: readonly ShapePaletteItem[] = [
   { tool: Tool.ScreenTransition, label: "Screen transition", icon: "edge" },
   { tool: Tool.PopupFrame, label: "Popup / dialog", icon: "frame" },
@@ -385,6 +392,12 @@ const PRIMARY_TOOLS = {
     Tool.BreadboardWire,
   ],
   pcb: [Tool.PcbTrack, Tool.PcbVia],
+  keyboard: [
+    Tool.KeyboardLayout,
+    Tool.KeyboardKey,
+    Tool.KeyboardKeyWide,
+    Tool.KeyboardThumb,
+  ],
   component: [
     Tool.Component,
     Tool.ProvidedInterface,
@@ -472,6 +485,7 @@ const PALETTE_SHAPES = [
   ...BPMN_SHAPES,
   ...BREADBOARD_SHAPES,
   ...PCB_SHAPES,
+  ...KEYBOARD_SHAPES,
 ];
 
 /** Preserve semantic workspace labels, such as Relationship or Message. */
@@ -495,7 +509,9 @@ export function additionalShapes(id: WorkspaceId): readonly ShapePaletteItem[] {
         ? [...BREADBOARD_SHAPES, ...COMMON_SHAPES]
         : id === "pcb"
           ? [...PCB_SHAPES, ...COMMON_SHAPES]
-          : COMMON_SHAPES
+          : id === "keyboard"
+            ? [...KEYBOARD_SHAPES, ...COMMON_SHAPES]
+            : COMMON_SHAPES
   ).filter((item) => !primary.has(item.tool));
 }
 
@@ -568,6 +584,7 @@ export function shapePaletteGroups(
     if (BREADBOARD_SHAPES.some((item) => item.tool === tool))
       return "Breadboard";
     if (PCB_SHAPES.some((item) => item.tool === tool)) return "PCB";
+    if (KEYBOARD_SHAPES.some((item) => item.tool === tool)) return "Keyboard";
     if (ARTBOARD_SHAPES.some((item) => item.tool === tool)) return "Artboards";
     return "General";
   };

@@ -7,6 +7,8 @@ export {
   BREADBOARD_TOOLS,
   PCB_TOOLS,
   PCB_CREATIONS,
+  KEYBOARD_TOOLS,
+  KEYBOARD_CREATIONS,
   canUseTool,
   creationFor,
   componentRelationshipFor,
@@ -17,5 +19,6 @@ export {
   type BpmnToolKind,
   type BreadboardToolKind,
   type PcbToolKind,
+  type KeyboardToolKind,
   type CreationTool,
 } from "@nodetto/core";

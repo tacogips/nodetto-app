@@ -1,0 +1,6 @@
+{"kind":"document","schemaVersion":1,"id":"01KEYBOARD000000000000000000","title":"Keyboard IR contract"}
+{"kind":"page","id":"keyboard","name":"Keyboard","pageKind":"keyboard"}
+{"kind":"element","id":"layout","page":"keyboard","type":"keyboard.layout","index":"1","semantic":{"name":"Fixture","switch":"choc-v1","pitchX":18,"pitchY":17,"grid":0.25,"mirror":"linked","mirrorGap":40},"visual":{"x":0,"y":0,"width":463.39,"height":396.84}}
+{"kind":"element","id":"layout-r0c0","page":"keyboard","type":"keyboard.key","index":"2","semantic":{"layout":"layout","label":"","width":1,"height":1,"row":0,"column":0},"visual":{"x":0,"y":0,"width":180,"height":170}}
+{"kind":"element","id":"layout-r0c1","page":"keyboard","type":"keyboard.key","index":"3","semantic":{"layout":"layout","label":"","width":1,"height":1,"row":0,"column":1},"visual":{"x":180,"y":0,"width":180,"height":170}}
+{"kind":"element","id":"layout-t0","page":"keyboard","type":"keyboard.key","index":"4","semantic":{"layout":"layout","label":"Space","width":1,"height":1,"row":1,"column":1,"role":"thumb"},"visual":{"x":270,"y":212.5,"width":180,"height":170,"rotation":10}}

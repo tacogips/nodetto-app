@@ -20,6 +20,10 @@ import { planColorTokens } from "../color-tokens.ts";
 import { applyCommands, type Command } from "../commands.ts";
 import { planConstraints } from "../constraints.ts";
 import { planFrameTranslations } from "../frame-translation.ts";
+import {
+  hasKeyboardElements,
+  planKeyboardFrames,
+} from "../keyboard/planner.ts";
 import { createShapeContext } from "../hit-test.ts";
 import { planManualRoutePreservation } from "../manual-route-preservation.ts";
 import { planNumberTokens } from "../number-tokens.ts";
@@ -205,6 +209,8 @@ export function planDerivedCommands(input: DerivedPlanInput): Command[] {
     ) {
       derived.push(...planPcbTrackFollow(store, draft));
     }
+    if (hasKeyboardElements(draft))
+      derived.push(...planKeyboardFrames(store, draft, keepMembers));
     const beforeLayout = new Store(draft.getSnapshot());
     derived.push(...planAutoLayout(draft, registry));
     const resizedText = planTextResize(draft, registry);
