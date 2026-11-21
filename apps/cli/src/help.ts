@@ -801,6 +801,7 @@ ${EXIT_CODES}`,
   keyboard: `Usage: nodetto-cli keyboard new <doc.jsonl> [--switch choc-v1|choc-v2|mx|ks33]
                                    [--columns 6] [--rows 3] [--thumb 3]
                                    [--mirror linked|none] [--gap 40]
+                                   [--pitch <mm>|<x>x<y>]
                                    [--name <text>] [--page-name <text>]
        nodetto-cli keyboard stagger <doc.jsonl> --column <n> --offset <u>
                                        [--layout <id>] [--page <query>] [--include-thumbs]
@@ -815,6 +816,7 @@ ${EXIT_CODES}`,
 
 Draw a keyboard layout on a grid measured in key units (u). One unit is the
 layout pitch: Choc v1 is 18 x 17 mm; Choc v2, MX and KS-33 are 19.05 x 19.05 mm.
+--pitch overrides it (18 for 18 x 18 mm, or 18x17).
 A keyboard page draws at 10 page units per millimetre, like a PCB page.
 
 new       Add a keyboard page with one layout: a columns x rows matrix plus a
@@ -843,6 +845,7 @@ by nodetto-cli lint.
 
 Examples:
   nodetto-cli keyboard new split.jsonl --columns 6 --rows 3 --thumb 3
+  nodetto-cli keyboard new split.jsonl --switch choc-v2 --pitch 18
   nodetto-cli keyboard stagger split.jsonl --column 2 --offset -0.25
   nodetto-cli keyboard set split.jsonl --key layout-t2 --width 1.5 --rotate 15
   nodetto-cli keyboard export split.jsonl --format csv --output positions.csv

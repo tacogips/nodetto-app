@@ -158,6 +158,24 @@ function save(
   return ok("", `${warnings}${message}\n`);
 }
 
+/** `--pitch 18` (square) or `--pitch 18x17` (x by y), in millimetres. */
+export function parsePitch(
+  value: string | undefined,
+): { readonly x: number; readonly y: number } | undefined | string {
+  if (value === undefined) return undefined;
+  const parts = value.split(/x/i);
+  const numbers = parts.map((part) => Number(part));
+  if (
+    parts.length < 1 ||
+    parts.length > 2 ||
+    parts.some((part) => part.trim() === "") ||
+    numbers.some((n) => !Number.isFinite(n) || n <= 0)
+  )
+    return "--pitch must be a positive number of millimetres, or <x>x<y> (for example 18 or 18x17).";
+  const [x = 0, y = x] = numbers;
+  return { x, y };
+}
+
 function newCommand(io: CommandIo, args: readonly string[]): CommandResult {
   const parsed = parseArgs(
     args,
@@ -168,6 +186,7 @@ function newCommand(io: CommandIo, args: readonly string[]): CommandResult {
       "--thumb",
       "--mirror",
       "--gap",
+      "--pitch",
       "--name",
       "--page-name",
     ]),
@@ -190,6 +209,8 @@ function newCommand(io: CommandIo, args: readonly string[]): CommandResult {
   const gap = parseNumber(parsed, "--gap", { min: 0 });
   for (const value of [columns, rows, thumbs, gap])
     if (typeof value === "string") return usage(value);
+  const pitch = parsePitch(parsed.options.get("--pitch"));
+  if (typeof pitch === "string") return usage(pitch);
   const [path = ""] = parsed.positional;
   const loaded = loadOrCreate(io, path);
   if (typeof loaded === "string") return fail(loaded);
@@ -207,6 +228,7 @@ function newCommand(io: CommandIo, args: readonly string[]): CommandResult {
     switch: switchType as KeyboardSwitch,
     mirror: mirror as KeyboardMirrorMode,
     mirrorGap: (gap as number | undefined) ?? DEFAULT_KEYBOARD_MIRROR_GAP,
+    ...(pitch ? { pitchX: pitch.x, pitchY: pitch.y } : {}),
     name: parsed.options.get("--name") ?? "",
   });
   const layout = commands[0];

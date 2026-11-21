@@ -89,6 +89,9 @@ export interface CreateKeyboardGridOptions {
   readonly switch?: KeyboardSwitch;
   readonly mirror?: KeyboardMirrorMode;
   readonly mirrorGap?: number;
+  /** Pitch in millimetres; defaults to the switch's standard pitch. */
+  readonly pitchX?: number;
+  readonly pitchY?: number;
   readonly name?: string;
   /** Layout origin in page units; default (0, 0). */
   readonly origin?: Vec;
@@ -136,6 +139,8 @@ export function createKeyboardGrid(
     ...(options.mirrorGap === undefined
       ? {}
       : { mirrorGap: options.mirrorGap }),
+    ...(options.pitchX === undefined ? {} : { pitchX: options.pitchX }),
+    ...(options.pitchY === undefined ? {} : { pitchY: options.pitchY }),
   });
   const origin = options.origin ?? { x: 0, y: 0 };
   const layout = factory.element(

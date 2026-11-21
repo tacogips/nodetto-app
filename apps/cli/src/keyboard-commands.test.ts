@@ -157,6 +157,22 @@ describe("keyboard new", () => {
     ).toBe(EXIT_OK);
   });
 
+  test("--pitch overrides the switch pitch, square or x by y", () => {
+    const square = parsed(newDoc(["--switch", "choc-v2", "--pitch", "18"]));
+    const layout = square.elements.find((item) => item.id === "layout");
+    expect(layout?.semantic).toMatchObject({
+      switch: "choc-v2",
+      pitchX: 18,
+      pitchY: 18,
+    } satisfies Partial<KeyboardLayoutSemantic>);
+    const key = square.elements.find((item) => item.type === "keyboard.key");
+    expect(key?.visual).toMatchObject({ width: 180, height: 180 });
+    const rect = parsed(newDoc(["--pitch", "18.5x17"]));
+    expect(
+      rect.elements.find((item) => item.id === "layout")?.semantic,
+    ).toMatchObject({ pitchX: 18.5, pitchY: 17 });
+  });
+
   test("rejects bad options", () => {
     for (const args of [
       ["--switch", "alps"],
@@ -164,6 +180,10 @@ describe("keyboard new", () => {
       ["--columns", "0"],
       ["--rows", "1.5"],
       ["--gap", "x"],
+      ["--pitch", "0"],
+      ["--pitch", "18x"],
+      ["--pitch", "18x17x1"],
+      ["--pitch", "abc"],
     ]) {
       const result = cli(["keyboard", "new", "kb.jsonl", ...args], memoryIo());
       expect(result.exitCode).toBe(EXIT_ERROR);
