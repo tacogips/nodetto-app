@@ -28,17 +28,17 @@ Convert and check
   nodetto-cli ddl <doc>           Database DDL from an ERD page
   nodetto-cli format <doc>        Canonical JSONL formatting
   nodetto-cli bundle pack|unpack  One .nodetto file with a document and its images
-  nodetto-cli lint <doc|bpmn>     Lint BPMN, breadboard, architecture, freeform, flowchart, ERD, state and UML pages
+  nodetto-cli lint <doc|bpmn>     Lint BPMN, breadboard, keyboard, architecture, freeform, flowchart, ERD, state and UML pages
   nodetto-cli bpmn import|export  BPMN 2.0 XML conversion
   nodetto-cli drawio import       draw.io (.drawio) to nodetto JSONL
   nodetto-cli gerber ...          Gerber and drill files to a PCB page and back
   nodetto-cli pcb import|gerber   KiCad board to a PCB page, Gerber and drill export
   nodetto-cli breadboard ...      BOM, netlist, PCB Gerber and KiCad import
+  nodetto-cli keyboard ...        Keyboard layout grid, stagger, mirror, KLE and positions
 MCP server
   nodetto-cli mcp                 Serve all CLI operations over stdio
   nodetto-cli authorize [folder]  Grant project-folder access for the Store CLI
 Global --quiet suppresses warning lines.
-
 Run "nodetto-cli help <command>" or "nodetto-cli <command> --help" for details.
 AI loop: inspect -> shapes/types -> edit --snapshot -> export (look at the PNG)
 -> diff <snapshot> <doc> later; the app shows and merges the edits live.`;
@@ -729,10 +729,12 @@ Rules: bpmn and breadboard: existing rules and image-missing; architecture and
 freeform: text layout and image-missing; flowchart: text layout, node-overlap
 and image-missing; erd, state and uml: node-overlap and image-missing; other
 pages with images: image-missing.
+keyboard: keyboard-key-overlap, keyboard-key-off-grid, keyboard-matrix-missing,
+and the errors keyboard-matrix-duplicate and keyboard-key-layout.
 node-overlap and image-missing rules cover diagram pages and attachments.
 ERD frame-straddle warns when a table crosses a frame edge, naming both;
 this warning does not change the exit code.
-Lint BPMN, breadboard, architecture, freeform, flowchart, ERD, state and UML pages from a
+Lint BPMN, breadboard, keyboard, architecture, freeform, flowchart, ERD, state and UML pages from a
 nodetto document or BPMN XML.
 Text output is empty when clean; --format json always prints a report. A
 .bpmnlintrc in the working directory is used when --config is not given and a
@@ -793,6 +795,58 @@ Examples:
   nodetto-cli breadboard gerber prototype.jsonl --output prototype-pcb.zip
   nodetto-cli breadboard gerber prototype.jsonl --outline used --output prototype-pcb.zip
   nodetto-cli breadboard import circuit.net --output staged.jsonl
+
+${EXIT_CODES}`,
+
+  keyboard: `Usage: nodetto-cli keyboard new <doc.jsonl> [--switch choc-v1|choc-v2|mx|ks33]
+                                   [--columns 6] [--rows 3] [--thumb 3]
+                                   [--mirror linked|none] [--gap 40]
+                                   [--name <text>] [--page-name <text>]
+       nodetto-cli keyboard stagger <doc.jsonl> --column <n> --offset <u>
+                                       [--layout <id>] [--page <query>] [--include-thumbs]
+       nodetto-cli keyboard set <doc.jsonl> --key <id>[,<id>...] [--width <u>]
+                                   [--height <u>] [--label <text>] [--rotate <deg>]
+       nodetto-cli keyboard matrix <doc.jsonl> [--layout <id>] [--page <query>]
+       nodetto-cli keyboard mirror <doc.jsonl> --detach [--layout <id>] [--page <query>]
+       nodetto-cli keyboard export <doc.jsonl> --format kle|csv|json
+                                      [--output <file> | --check <file>] [--page <query>]
+       nodetto-cli keyboard import <file.json> --output <doc.jsonl>
+                                      [--switch choc-v1] [--name <text>] [--strict]
+
+Draw a keyboard layout on a grid measured in key units (u). One unit is the
+layout pitch: Choc v1 is 18 x 17 mm; Choc v2, MX and KS-33 are 19.05 x 19.05 mm.
+A keyboard page draws at 10 page units per millimetre, like a PCB page.
+
+new       Add a keyboard page with one layout: a columns x rows matrix plus a
+          thumb row under the inner columns. Creates the document when it does
+          not exist. With --mirror linked (the default) the other half is a
+          live mirror --gap millimetres to the right.
+stagger   Move every key of matrix column --column by --offset units in y
+          (negative is up). Thumb keys stay unless --include-thumbs is given.
+set       Change key width/height in units, the label, or rotate keys
+          clockwise by --rotate degrees about the centre of the given keys.
+matrix    Assign row/column from geometry: columns by centre x, rows by
+          centre y within each column, thumb keys as the row after the last.
+mirror    --detach turns the linked mirror into real keys in a new layout and
+          sets the source layout's mirror to none.
+export    kle: KLE raw JSON (keyboard-layout-editor.com), mirrored keys
+          included. csv/json: one row per switch with side, label, row,
+          column, x_mm, y_mm, rotation_deg, width_u, height_u; centres in the
+          KiCad frame (x right, y down) from the first layout's origin.
+import    Read KLE raw JSON (x, y, w, h, r, rx, ry and the first legend) into
+          a new keyboard page; other properties are ignored with a warning.
+
+--layout is optional when the page has one layout; --page is optional when
+the document has one keyboard page. Key and layout ids are printed by
+nodetto-cli inspect. Overlaps, off-grid keys and matrix problems are reported
+by nodetto-cli lint.
+
+Examples:
+  nodetto-cli keyboard new split.jsonl --columns 6 --rows 3 --thumb 3
+  nodetto-cli keyboard stagger split.jsonl --column 2 --offset -0.25
+  nodetto-cli keyboard set split.jsonl --key layout-t2 --width 1.5 --rotate 15
+  nodetto-cli keyboard export split.jsonl --format csv --output positions.csv
+  nodetto-cli keyboard import layout.json --output imported.jsonl
 
 ${EXIT_CODES}`,
 
