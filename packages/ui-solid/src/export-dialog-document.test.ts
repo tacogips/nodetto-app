@@ -13,7 +13,16 @@ test("export format groups retain their labels and order", () => {
     { label: "Artwork", ids: ["svg", "png", "pdf", "artboards"] },
     {
       label: "Diagram source",
-      ids: ["mermaid", "d2", "drawio", "sql", "bpmn", "breadboard", "gerber"],
+      ids: [
+        "mermaid",
+        "d2",
+        "drawio",
+        "sql",
+        "bpmn",
+        "breadboard",
+        "keyboard",
+        "gerber",
+      ],
     },
     { label: "Fabrication", ids: ["pcb"] },
     { label: "Web & developer", ids: ["html", "prototype", "code"] },

@@ -21,6 +21,11 @@ import {
 } from "./breadboard-export.ts";
 import { pcbExportEnabled } from "./pcb-export.ts";
 import {
+  KEYBOARD_EXPORTS,
+  keyboardExportFile,
+  type KeyboardExportKind,
+} from "./keyboard-export.ts";
+import {
   createMemo,
   createSignal,
   For,
@@ -62,6 +67,7 @@ type Format =
   | "sql"
   | "bpmn"
   | "breadboard"
+  | "keyboard"
   | "gerber"
   | "pcb"
   | "code"
@@ -103,7 +109,16 @@ export const EXPORT_FORMAT_GROUPS: readonly {
   { label: "Artwork", ids: ["svg", "png", "pdf", "artboards"] },
   {
     label: "Diagram source",
-    ids: ["mermaid", "d2", "drawio", "sql", "bpmn", "breadboard", "gerber"],
+    ids: [
+      "mermaid",
+      "d2",
+      "drawio",
+      "sql",
+      "bpmn",
+      "breadboard",
+      "keyboard",
+      "gerber",
+    ],
   },
   { label: "Fabrication", ids: ["pcb"] },
   { label: "Web & developer", ids: ["html", "prototype", "code"] },
@@ -205,6 +220,11 @@ export function ExportDialog(props: ExportDialogProps): JSX.Element {
         ),
       },
       {
+        id: "keyboard",
+        label: "Keyboard",
+        enabled: page()?.kind === "keyboard",
+      },
+      {
         id: "gerber",
         label: "Gerber",
         enabled:
@@ -240,6 +260,8 @@ export function ExportDialog(props: ExportDialogProps): JSX.Element {
     bpmn: "BPMN 2.0 XML for other process modeling tools.",
     breadboard:
       "BOM and netlists for other circuit tools, and PCB files for board houses such as JLCPCB.",
+    keyboard:
+      "KLE raw JSON for keyboard-layout-editor.com, and switch positions in millimetres for KiCad placement.",
     gerber:
       "The imported board's Gerber and drill files with your edits, for a board house. Nothing is checked.",
     pcb: "Gerber copper, solder mask, silkscreen, outline and drill files.",
@@ -275,6 +297,25 @@ export function ExportDialog(props: ExportDialogProps): JSX.Element {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     return true;
+  };
+  const exportKeyboard = async (kind: KeyboardExportKind) => {
+    const current = page();
+    if (current?.kind !== "keyboard") return;
+    setExportError("");
+    try {
+      const file = keyboardExportFile(
+        props.editor.getSnapshot(),
+        current,
+        kind,
+      );
+      await saveFile(
+        file.name,
+        new Blob([file.text], { type: file.mime }),
+        file.extension,
+      );
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : String(error));
+    }
   };
   const runExtraExport = async () => {
     if (exportBusy()) return;
@@ -565,6 +606,18 @@ export function ExportDialog(props: ExportDialogProps): JSX.Element {
                   <button
                     type="button"
                     onClick={() => void props.exportBreadboard?.(item.kind)}
+                  >
+                    {item.label}
+                  </button>
+                )}
+              </For>
+            </Match>
+            <Match when={active() === "keyboard"}>
+              <For each={KEYBOARD_EXPORTS}>
+                {(item) => (
+                  <button
+                    type="button"
+                    onClick={() => void exportKeyboard(item.kind)}
                   >
                     {item.label}
                   </button>
