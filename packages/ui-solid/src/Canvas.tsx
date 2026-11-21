@@ -70,6 +70,7 @@ import { PrototypeViewLayer } from "./PrototypeViewLayer.tsx";
 import { FlowsPanel } from "./FlowsPanel.tsx";
 import { ConnectorMarkers } from "./shapes/ConnectorView.tsx";
 import { BreadboardOverlay } from "./BreadboardOverlay.tsx";
+import { KeyboardOverlay } from "./KeyboardOverlay.tsx";
 import { PcbOverlay } from "./PcbOverlay.tsx";
 import { PcbLayersPanel } from "./PcbLayersPanel.tsx";
 import { pcbHiddenLayers } from "./pcb-state.ts";
@@ -239,6 +240,13 @@ export function NodettoCanvas(props: NodettoCanvasProps): JSX.Element {
     return (
       props.editor.store.getPage(props.editor.currentPageId)?.kind ===
       "breadboard"
+    );
+  });
+  const isKeyboardPage = createMemo(() => {
+    signals.rev();
+    return (
+      props.editor.store.getPage(props.editor.currentPageId)?.kind ===
+      "keyboard"
     );
   });
   const isPcbPage = createMemo(() => {
@@ -462,6 +470,9 @@ export function NodettoCanvas(props: NodettoCanvasProps): JSX.Element {
             zoom={cameraZoom}
             show={() => props.showSlideArea}
           />
+          <Show when={isKeyboardPage()}>
+            <KeyboardOverlay editor={props.editor} revision={signals.rev} />
+          </Show>
           <Show when={isBreadboardPage()}>
             <BreadboardOverlay
               editor={props.editor}

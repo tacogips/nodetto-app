@@ -105,3 +105,34 @@ export function keyboardNudgeStep(
   }
   return null;
 }
+
+/**
+ * Snap a drag of elements that started at `origins` (top-left page
+ * positions) by `delta`: the first key snaps to its layout grid and the same
+ * correction moves everything. `null` when no key is dragged, or when a
+ * layout is dragged too (the layout then carries its keys unchanged).
+ */
+export function snapKeyboardDragDelta(
+  store: ElementLookup,
+  origins: ReadonlyMap<ElementId, Vec>,
+  delta: Vec,
+): Vec | null {
+  let target: { key: Element; frame: KeyboardFrame; origin: Vec } | undefined;
+  for (const [id, origin] of origins) {
+    const element = store.get(id);
+    if (!element) continue;
+    if (element.type === "keyboard.layout") return null;
+    if (target) continue;
+    const frame = keyFrameOf(store, element);
+    if (frame) target = { key: element, frame, origin };
+  }
+  if (!target) return null;
+  const snapped = snapKeyboardKeyPosition(target.frame, target.key, {
+    x: target.origin.x + delta.x,
+    y: target.origin.y + delta.y,
+  });
+  return {
+    x: roundPage(snapped.x - target.origin.x),
+    y: roundPage(snapped.y - target.origin.y),
+  };
+}

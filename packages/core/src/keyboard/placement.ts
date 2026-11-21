@@ -28,7 +28,11 @@ export interface KeyboardPlacement {
 function distanceToBox(layout: Element, point: Vec): number {
   const x = layout.visual.x ?? 0;
   const y = layout.visual.y ?? 0;
-  const dx = Math.max(x - point.x, 0, point.x - (x + (layout.visual.width ?? 0)));
+  const dx = Math.max(
+    x - point.x,
+    0,
+    point.x - (x + (layout.visual.width ?? 0)),
+  );
   const dy = Math.max(
     y - point.y,
     0,
@@ -45,7 +49,8 @@ export function keyboardLayoutAt(
 ): Element | undefined {
   return document.elements
     .filter(
-      (element) => element.page === pageId && element.type === "keyboard.layout",
+      (element) =>
+        element.page === pageId && element.type === "keyboard.layout",
     )
     .sort(
       (left, right) =>
@@ -96,7 +101,8 @@ export function placeKeyboardKey(
       origin: { x: Math.round(at.x), y: Math.round(at.y) },
     });
     const created = grid[0];
-    if (created?.type !== "createElement") return { commands: [], selectId: "" };
+    if (created?.type !== "createElement")
+      return { commands: [], selectId: "" };
     layout = created.element;
     // Keep the new layout, drop its generated 1x1 key: the tool adds its own.
     commands.push(created);

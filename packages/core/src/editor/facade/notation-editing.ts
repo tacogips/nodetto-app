@@ -69,7 +69,9 @@ export class NotationEditing extends PageEditing {
     applyOptions: ApplyOptions = {},
   ): ElementId | null {
     const number = (name: string) =>
-      typeof semantic[name] === "number" ? (semantic[name] as number) : undefined;
+      typeof semantic[name] === "number"
+        ? (semantic[name] as number)
+        : undefined;
     const snapshot = this.store.getSnapshot();
     const placement =
       type === "keyboard.layout"
@@ -83,7 +85,9 @@ export class NotationEditing extends PageEditing {
               : { thumbKeys: number("thumbKeys") }),
           })
         : placeKeyboardKey(snapshot, this.currentPageId, at, {
-            ...(number("width") === undefined ? {} : { width: number("width") }),
+            ...(number("width") === undefined
+              ? {}
+              : { width: number("width") }),
             ...(semantic["role"] === "thumb" ? { role: "thumb" as const } : {}),
           });
     if (!placement.commands.length) return null;

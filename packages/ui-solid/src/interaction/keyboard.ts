@@ -6,6 +6,7 @@ import {
   copySelectionStyle,
   flipElements,
   groupOf,
+  keyboardNudgeStep,
   pasteSelectionStyle,
 } from "@nodetto/core";
 import { Tool, type ToolKind } from "../tools.ts";
@@ -327,6 +328,19 @@ export function createKeyboardHandlers(
         return;
       }
       event.preventDefault();
+      // Keyboard pages nudge by one layout grid step, or one unit with Shift.
+      const keyboardStep =
+        editor.store.getPage(editor.currentPageId)?.kind === "keyboard"
+          ? keyboardNudgeStep(
+              editor.store,
+              [...editor.selection.ids()],
+              event.shiftKey,
+            )
+          : null;
+      if (keyboardStep) {
+        nudge(arrow.x * keyboardStep.x, arrow.y * keyboardStep.y);
+        return;
+      }
       const step = event.shiftKey ? NUDGE_GRID_STEP : NUDGE_STEP;
       nudge(arrow.x * step, arrow.y * step);
       return;

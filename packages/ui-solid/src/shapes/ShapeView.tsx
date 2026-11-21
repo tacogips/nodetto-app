@@ -25,6 +25,7 @@ import {
 } from "@nodetto/core";
 import { isBreadboardElementType } from "@nodetto/ir";
 import { isPcbElementType } from "@nodetto/ir";
+import { isKeyboardElementType } from "@nodetto/ir";
 import type { AccessibilityRole, Element } from "@nodetto/ir";
 import { type JSX, Match, Show, Switch } from "solid-js";
 import { ErdTableView } from "./ErdTableView.tsx";
@@ -42,6 +43,7 @@ import { UmlClassView } from "./UmlClassView.tsx";
 import { BpmnShapeView } from "./BpmnShapeView.tsx";
 import { BreadboardShapeView } from "./BreadboardShapeView.tsx";
 import { PcbShapeView } from "./PcbShapeView.tsx";
+import { KeyboardShapeView } from "./KeyboardShapeView.tsx";
 import type { Accessor } from "solid-js";
 import { layerAppearanceStyle } from "./visual.ts";
 
@@ -201,6 +203,9 @@ export function ShapeView(props: ShapeViewProps): JSX.Element {
               box={props.box}
               inert={props.breadboardInert}
             />
+          </Match>
+          <Match when={isKeyboardElementType(props.element.type)}>
+            <KeyboardShapeView element={props.element} box={props.box} />
           </Match>
           <Match when={isPcbElementType(props.element.type)}>
             <PcbShapeView

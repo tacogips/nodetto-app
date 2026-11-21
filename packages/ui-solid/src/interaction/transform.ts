@@ -14,6 +14,7 @@ import {
   rotateElement,
   rotateSelectionBy,
   snapBreadboardDelta,
+  snapKeyboardDragDelta,
   snapResize,
   snapTranslate,
   unionBoxes,
@@ -208,7 +209,19 @@ export function createTransformGestures(
     let dx = point.x - gesture.startPage.x;
     let dy = point.y - gesture.startPage.y;
     const snap = snapFor(event, gesture.layoutGrid);
-    if (
+    const keyboardDelta =
+      snap && editor.store.getPage(editor.currentPageId)?.kind === "keyboard"
+        ? snapKeyboardDragDelta(editor.store, gesture.origins, {
+            x: dx,
+            y: dy,
+          })
+        : null;
+    if (keyboardDelta) {
+      // Keys snap to their layout's unit grid, measured from its origin.
+      dx = keyboardDelta.x;
+      dy = keyboardDelta.y;
+      ctx.clearGuides();
+    } else if (
       snap &&
       isBreadboardSnapTarget(editor.store, [...gesture.origins.keys()])
     ) {
