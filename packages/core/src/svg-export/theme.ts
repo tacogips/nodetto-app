@@ -37,6 +37,7 @@ export interface SvgExportOptions {
   /** Paint behind the diagram. `null` (the default) leaves it transparent. */
   readonly background?: string | null;
   readonly theme?: Partial<SvgTheme>;
+  readonly canvasMode?: "light" | "dark";
   /** Draw prototype links and flow starts on a page export. */
   readonly prototypeView?: boolean;
   /** Exact page-space viewport; ignores padding and clips overflow. */

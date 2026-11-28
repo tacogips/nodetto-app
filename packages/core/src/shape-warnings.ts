@@ -1,4 +1,7 @@
 import {
+  MAX_SKETCH_STROKES,
+  MAX_SKETCH_POINTS,
+  type SketchSemantic,
   type Element,
   type ErdTableSemantic,
   type FrameSemantic,
@@ -77,6 +80,17 @@ function computeAuthoringWarnings(
 ): readonly string[] {
   const warnings: string[] = [];
   const semantic = element.semantic as Record<string, unknown>;
+  if (element.type === "draw.sketch") {
+    const strokes = (element.semantic as SketchSemantic).strokes;
+    if (
+      strokes.length > MAX_SKETCH_STROKES ||
+      strokes.reduce((n, stroke) => n + stroke.points.length, 0) >
+        MAX_SKETCH_POINTS
+    )
+      warnings.push(
+        "Exceeds recommended limit (512 strokes / 20,000 points); erase strokes or start a new box",
+      );
+  }
   if (
     element.type === "ui.icon" &&
     typeof semantic.icon === "string" &&

@@ -9,6 +9,7 @@ import {
   canUseTool,
   creationFor,
   isConnectorTool,
+  isFreehandTool,
   BPMN_TOOLS,
   Tool,
 } from "./tools.ts";
@@ -79,7 +80,8 @@ test("semantic workspaces promote their own authoring tools and share endpoint-a
     for (const { tool } of workspace.tools) {
       expect(canUseTool(tool, true)).toBe(tool === Tool.Select);
       expect(canUseTool(tool, false)).toBe(true);
-      if (tool === Tool.Select) expect(creationFor(tool)).toBeNull();
+      if (tool === Tool.Select || isFreehandTool(tool))
+        expect(creationFor(tool)).toBeNull();
       else if (!isConnectorTool(tool)) expect(creationFor(tool)).not.toBeNull();
     }
   }

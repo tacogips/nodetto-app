@@ -51,6 +51,7 @@ import type {
 } from "./semantics/uml.ts";
 import type {
   FreehandSemantic,
+  SketchSemantic,
   PathSemantic,
   GeoShapeSemantic,
   TextNoteSemantic,
@@ -143,6 +144,7 @@ export interface SemanticByType {
   "sequence.message": SequenceMessageSemantic;
   "sequence.activation": SequenceActivationSemantic;
   "draw.freehand": FreehandSemantic;
+  "draw.sketch": SketchSemantic;
   "draw.path": PathSemantic;
   "shape.geo": GeoShapeSemantic;
   "text.note": TextNoteSemantic;

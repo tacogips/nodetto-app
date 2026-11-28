@@ -23,6 +23,7 @@ import type { EditableField, StylePatch } from "./types.ts";
 
 const EDITABLE_FIELDS: Readonly<Record<string, EditableField>> = {
   "shape.geo": "label",
+  "draw.sketch": "label",
   "node.generic": "label",
   "text.note": "text",
   "text.code": "code",
@@ -67,6 +68,7 @@ const EDITABLE_FIELDS: Readonly<Record<string, EditableField>> = {
 /** Types whose label is optional in the registry: empty text drops the key. */
 export const OPTIONAL_LABEL_TYPES: ReadonlySet<string> = new Set([
   "shape.geo",
+  "draw.sketch",
   "edge.generic",
   "erd.relation",
   "uml.association",

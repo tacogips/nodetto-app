@@ -58,6 +58,7 @@ import {
 
 const EXPORT_OPTIONS = new Set([
   "--format",
+  "--theme",
   "--page",
   "--output",
   "--output-dir",
@@ -151,6 +152,14 @@ export async function exportCommand(
         : `Unsupported format "${format}". Choose ${EXPORT_FORMATS.join(", ")}.`,
     );
   const exportFormat: ExportFormat = format;
+  const theme = parsed.options.get("--theme") ?? "light";
+  if (theme !== "light" && theme !== "dark")
+    return fail("--theme must be light or dark.");
+  if (
+    parsed.options.has("--theme") &&
+    !["svg", "png", "pdf"].includes(exportFormat)
+  )
+    return fail("--theme requires svg, png or pdf format.");
   const prototypeView = parsed.flags.has("--prototype");
   if (
     prototypeView &&
@@ -344,7 +353,18 @@ export async function exportCommand(
           ? fail(failure, 1)
           : ok("", `${loaded.warnings}Wrote ${target}.\n`);
       }
-      const plans = documentPdfPlan(editor, { background, resolveAsset });
+      const plans = documentPdfPlan(editor, { background, resolveAsset }).map(
+        (plan) => ({
+          ...plan,
+          svg:
+            editor.exportPageSvgOf(plan.ref.pageId, {
+              viewport: plan.ref.rect,
+              background,
+              resolveAsset,
+              canvasMode: theme,
+            }) ?? plan.svg,
+        }),
+      );
       const renderer = backend ?? (await import("./raster-backend.ts"));
       if (!renderer.pagesToPdf)
         return fail("This host cannot export multi-page PDF.", 1);
@@ -521,10 +541,19 @@ export async function exportCommand(
       // selection. (A page export clipped to a viewport can make resvg panic.)
       const target = editor.store.get(elementId);
       if (target?.type === "frame")
-        svg = editor.exportArtboardSvg(elementId, { background, resolveAsset });
+        svg = editor.exportArtboardSvg(elementId, {
+          background,
+          resolveAsset,
+          canvasMode: theme,
+        });
       else {
         editor.selection.set([elementId]);
-        svg = editor.exportSelectionSvg({ padding, background, resolveAsset });
+        svg = editor.exportSelectionSvg({
+          padding,
+          background,
+          resolveAsset,
+          canvasMode: theme,
+        });
       }
       if (svg === null)
         return fail(`Element ${elementId} has nothing visible to export.`);
@@ -534,6 +563,7 @@ export async function exportCommand(
         background,
         resolveAsset,
         prototypeView,
+        canvasMode: theme,
         meshBounds: io.meshBounds?.bind(io),
       });
   } catch (error) {

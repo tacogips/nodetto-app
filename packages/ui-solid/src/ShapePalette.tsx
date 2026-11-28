@@ -30,6 +30,7 @@ import {
   creationFor,
   canUseTool,
   isConnectorTool,
+  isFreehandTool,
   Tool,
   type ToolKind,
 } from "./tools.ts";
@@ -233,8 +234,8 @@ export function ShapePalette(props: {
                           ? "Function — a callable routine that returns a value"
                           : item.tool === Tool.Procedure
                             ? "Procedure — a callable sequence of database operations"
-                            : item.tool === Tool.Freehand
-                              ? "Freehand — drag on the canvas"
+                            : isFreehandTool(item.tool)
+                              ? `${item.label} — ${item.tool === Tool.FreehandEraser ? "drag across strokes to erase (E)" : `drag on the canvas (${item.tool === Tool.Freehand ? "P" : item.tool === Tool.FreehandMarker ? "M" : "K"})`}`
                               : isConnectorTool(item.tool)
                                 ? `${item.label} — drag from one shape to another`
                                 : item.tool === Tool.Port

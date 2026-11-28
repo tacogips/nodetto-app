@@ -3,6 +3,8 @@ export {
   Tool,
   TOOLS,
   GEO_TOOLS,
+  FREEHAND_TOOLS,
+  isFreehandTool,
   BPMN_TOOLS,
   BREADBOARD_TOOLS,
   PCB_TOOLS,

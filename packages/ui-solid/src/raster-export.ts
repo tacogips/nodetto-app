@@ -23,6 +23,7 @@ export function rasterExportSnapshot(
     readonly wholePage?: boolean;
     readonly padding?: number;
     readonly background?: string | null;
+    readonly canvasMode?: "light" | "dark";
   } = {},
 ) {
   const {
@@ -30,6 +31,7 @@ export function rasterExportSnapshot(
     wholePage = false,
     padding = 0,
     background = null,
+    canvasMode,
   } = options;
   if (!Number.isFinite(padding) || padding < 0 || padding > 256)
     throw new Error("Export padding must be between 0 and 256 canvas units.");
@@ -38,10 +40,10 @@ export function rasterExportSnapshot(
       "Export background must be a six-digit hex color or transparent.",
     );
   const svg = wholePage
-    ? editor.exportPageSvg({ padding, background })
+    ? editor.exportPageSvg({ padding, background, canvasMode })
     : artboardId
-      ? editor.exportArtboardSvg(artboardId, { background })
-      : editor.exportSelectionSvg({ padding, background });
+      ? editor.exportArtboardSvg(artboardId, { background, canvasMode })
+      : editor.exportSelectionSvg({ padding, background, canvasMode });
   if (!svg) throw new Error("Choose visible artwork to export.");
   const ids = [...editor.selection.ids()];
   const element = editor.store.get(

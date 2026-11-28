@@ -1,6 +1,7 @@
 import type { Element, FreehandPoint, FreehandSemantic } from "@nodetto/ir";
 import { type Box, distanceToSegment } from "../geometry.ts";
 import type { ShapeUtil } from "../shape-util.ts";
+import { pressureRangeForBrush } from "../freehand/presets.ts";
 import {
   pressureStrokeContains,
   pressureStrokeOutline,
@@ -91,13 +92,18 @@ function computeFreehandGeometry(element: Element) {
     mapped,
     (element.semantic as FreehandSemantic).closed,
   );
-  const pressureOutline = !resolvedStrokeDashArray(element.visual.style).length
-    ? pressureStrokeOutline(
-        mapped,
-        (element.semantic as FreehandSemantic).closed === true,
-        element.visual.style?.strokeWidth ?? 2,
-      )
-    : null;
+  const brush = (element.semantic as FreehandSemantic).brush;
+  const pressureOutline =
+    brush !== "highlighter" &&
+    !resolvedStrokeDashArray(element.visual.style).length
+      ? pressureStrokeOutline(
+          mapped,
+          (element.semantic as FreehandSemantic).closed === true,
+          element.visual.style?.strokeWidth ?? 2,
+          0.5,
+          brush === "marker" ? pressureRangeForBrush(brush) : undefined,
+        )
+      : null;
   const curveBounds = pressureOutline
     ? tight
       ? {
@@ -138,12 +144,17 @@ const geometryCache = new WeakMap<
     curve: boolean;
     strokeWidth: number;
     dashed: boolean;
+    brush: FreehandSemantic["brush"];
     geometry: Geometry;
   }
 >();
 
 export function freehandGeometry(element: Element): Geometry | null {
-  const { points, closed = false } = element.semantic as FreehandSemantic;
+  const {
+    points,
+    closed = false,
+    brush,
+  } = element.semantic as FreehandSemantic;
   const box = freehandBox(element);
   if (!box) return null;
   const curve = element.visual.strokeBounds === "curve";
@@ -156,6 +167,7 @@ export function freehandGeometry(element: Element): Geometry | null {
     cached.curve === curve &&
     cached.strokeWidth === strokeWidth &&
     cached.dashed === dashed &&
+    cached.brush === brush &&
     cached.geometry.box.width === box.width &&
     cached.geometry.box.height === box.height
   ) {
@@ -178,7 +190,14 @@ export function freehandGeometry(element: Element): Geometry | null {
     visual: { ...element.visual, x: 0, y: 0 },
   });
   if (geometry)
-    geometryCache.set(points, { closed, curve, strokeWidth, dashed, geometry });
+    geometryCache.set(points, {
+      closed,
+      curve,
+      strokeWidth,
+      dashed,
+      brush,
+      geometry,
+    });
   return geometry
     ? {
         ...geometry,

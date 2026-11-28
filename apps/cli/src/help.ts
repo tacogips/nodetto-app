@@ -523,7 +523,7 @@ ${EXIT_CODES}`,
 
   export: `Usage: nodetto-cli export <doc.jsonl> --format <format> [--page <short-id|id|name>]
                           [--element <id>] [--output <file>] [--font-dir <dir>] [--padding <n>]
-                          [--background <#rrggbb|transparent>] [--scale <n>]
+                          [--background <#rrggbb|transparent>] [--scale <n>] [--theme light|dark]
                           [--document] [--pdf-page artwork|a4|letter]
                           [--orientation portrait|landscape] [--margin <mm>]
                           [--mermaid-kind erDiagram|classDiagram|sequenceDiagram|stateDiagram-v2|flowchart]
@@ -572,6 +572,7 @@ working directory, absolute path and Bun or native. PNG and PDF depend on fonts.
   --padding      Space around the content in canvas units, 0-256 (default 16).
   --background   Six-digit hex color, or transparent. Default: #ffffff for PNG
                  and PDF, transparent for SVG.
+  --theme        Canvas theme: light (default) or dark for SVG, PNG and PDF.
   --scale        Raster density: 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3 or 4 (default 1 for
                  PNG, 2 for the image embedded in a PDF). Limited to 8192 pixels
                  per side and 32 megapixels; without --scale a drawing that is

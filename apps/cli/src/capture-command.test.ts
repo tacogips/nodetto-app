@@ -846,3 +846,34 @@ test("capture attributes missing glyphs to container members", async () => {
     expect(page.stderr).toContain(`glyph-missing ${outside}:`);
   }
 });
+
+test("capture forwards dark theme to freehand artwork", async () => {
+  const { editor, run, calls } = harness();
+  editor.createPage({ name: "Ink", kind: "freehand" });
+  editor.createElement("draw.freehand", {
+    semantic: {
+      brush: "pen",
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 20 },
+      ],
+    },
+  });
+  editor.createElement("draw.sketch", {
+    semantic: {
+      strokes: [
+        {
+          id: "stroke",
+          brush: "pen",
+          points: [
+            { x: 0, y: 0 },
+            { x: 20, y: 20 },
+          ],
+        },
+      ],
+    },
+  });
+  expect((await run("--page", "Ink", "--theme", "dark")).exitCode).toBe(0);
+  expect(calls[0]?.[0]).toContain("#f8fafc");
+  expect(calls[0]?.[0]).toContain("#1f2427");
+});

@@ -364,3 +364,86 @@ test("CAD SVG export forwards mesh bounds", async () => {
   expect(native).toEqual(fallback);
   expect(calls).toBe(1);
 });
+
+test("export forwards freehand themes and rejects invalid themes", async () => {
+  const editor = new Editor();
+  editor.createElement("draw.freehand", {
+    semantic: {
+      brush: "pen",
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 20 },
+      ],
+    },
+  });
+  editor.createElement("draw.sketch", {
+    semantic: {
+      strokes: [
+        {
+          id: "stroke",
+          brush: "pen",
+          points: [
+            { x: 0, y: 0 },
+            { x: 20, y: 20 },
+          ],
+        },
+      ],
+    },
+  });
+  const io: CommandIo = {
+    readText: () => serializeDocument(editor.getSnapshot()),
+    writeText: () => {},
+  };
+  const run = (args: string[]) =>
+    exportCommand(io, ["doc", "--format", "svg", ...args]);
+  const light = await run(["--theme", "light"]);
+  const dark = await run(["--theme", "dark"]);
+  expect(light.exitCode).toBe(0);
+  expect(dark.exitCode).toBe(0);
+  expect(light.stdout).toContain("#1d2a2e");
+  expect(light.stdout).toContain("#fffdf8");
+  expect(dark.stdout).toContain("#f8fafc");
+  expect(dark.stdout).toContain("#1f2427");
+  expect((await run([])).stdout).toBe(light.stdout);
+  expect((await run(["--theme", "sepia"])).exitCode).toBe(2);
+  expect(
+    (await exportCommand(io, ["doc", "--format", "mermaid", "--theme", "dark"]))
+      .exitCode,
+  ).toBe(2);
+});
+
+test("dark theme reaches document PDF rasterization", async () => {
+  const editor = new Editor();
+  editor.createElement("draw.sketch");
+  const rendered: string[] = [];
+  const io: CommandIo = {
+    readText: () => serializeDocument(editor.getSnapshot()),
+    writeText: () => {},
+    writeBytes: () => {},
+  };
+  const backend: RasterBackend = {
+    rasterize: async (svg) => {
+      rendered.push(svg);
+      return new Uint8Array([1]);
+    },
+    pngToPdf: async () => new Uint8Array([1]),
+    pagesToPdf: async () => new Uint8Array([1]),
+  };
+  const result = await exportCommand(
+    io,
+    [
+      "doc",
+      "--format",
+      "pdf",
+      "--document",
+      "--output",
+      "out.pdf",
+      "--theme",
+      "dark",
+    ],
+    backend,
+  );
+  expect(result.exitCode).toBe(0);
+  expect(rendered.length).toBeGreaterThan(0);
+  expect(rendered[0]).toContain("#1f2427");
+});

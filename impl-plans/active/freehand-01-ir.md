@@ -56,3 +56,16 @@ Non-goals: do not bump `SCHEMA_VERSION`, do not alter `COORDINATE_PRECISION`, do
 ## Progress
 
 Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+
+- 2026-11-28: Implemented assigned IR types, registry, validation, and focused regressions. Accepted design FH-D01/FH-D07 retained; schema version remains 1. Formal review and integration are downstream.
+  - `packages/ir/src/types.ts`: before `c3ccf4527fe3520969258bb2af542fde6517e72b`, after `4e418a3b86285099aaeec3500ccd879b9ad7c781` (pre-format `4e418a3b86285099aaeec3500ccd879b9ad7c781`).
+  - `packages/ir/src/semantics/drawing.ts`: before `318f5d18bdb258b70799e6a1f4b7bf79ac1a1d1f`, after `15e849995a6f96ea254db3a0987d33a4e08dd26a` (pre-format `f4841aeeb54ab28103e126fe0673956f11fa377f`).
+  - `packages/ir/src/semantics.ts`: before `394dd59dca67420e311411a820d31f59d97af1ec`, after `82fdc99ef2bd86bf139d8c5098270b14d4dd912b` (pre-format `82fdc99ef2bd86bf139d8c5098270b14d4dd912b`).
+  - `packages/ir/src/index.ts`: before `8aa892d2abe3bfdfee77febeff1b45eda8a1a608`, after `1540037075a69bb5de8c0e51d2c4b4679eebebff` (pre-format `1540037075a69bb5de8c0e51d2c4b4679eebebff`).
+  - `packages/ir/src/registry.ts`: before `77cc9404b5d4c4dea968491c7935986c3cfd79dc`, after `1e905be27db8089e83a7919585152fe01c006e9c` (pre-format `1e905be27db8089e83a7919585152fe01c006e9c`).
+  - `packages/ir/src/registry.test.ts`: before `3b2719cb7fe1755026efadb41a955cb9cc445c3a`, after `13eaab50c1f2432906bd009afd823cf8359ac837` (pre-format `13eaab50c1f2432906bd009afd823cf8359ac837`).
+  - `packages/ir/src/page-content.test.ts`: before `d47694610ebaf8bde297021ab78058da2bc73883`, after `7cc2615388342198514e738abeeb6d8488d4248a` (pre-format `fa933f3328595bfeeaa132325d9a2fda6acad712`).
+  - `packages/ir/src/registry/drawing.ts`: before `2ac607202d231e42f92b93031fa57c0d1c309f4c`, after `025dfc47041c42a23a42320da06eb3148472754d` (pre-format `a5497d818f373e196bdd05f2f8b980a9420d5e5f`).
+  - `packages/ir/src/freehand.test.ts`: before `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`, after `5de3e58cb7dcbb567f8e90a04fd89b512fc8419d` (pre-format `96493eef6c2b317a0d376a6be93d630e7a5c8d17`).
+- Fresh plan hash before progress append: `60fb6e66f05f0425385e5ed0a02a16f212cfdc8d`; after hash recorded in plan-local evidence.
+- Focused Biome and Bun gate: exit 0; 12 tests passed, 0 failed; `tmp/freehand-s983/freehand-01-ir/verification-final.log`. Scoped strict TypeScript with `noUncheckedIndexedAccess`: exit 0; `tmp/freehand-s983/freehand-01-ir/typecheck.log`.

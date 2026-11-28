@@ -287,7 +287,15 @@ export function renderElementsSvg(
           elementGroup(
             element,
             box,
-            renderShape(element, box, theme, options.resolveAsset, breadboard),
+            renderShape(
+              element,
+              box,
+              theme,
+              options.resolveAsset,
+              breadboard,
+              options.canvasMode,
+              clips,
+            ),
             filter,
           ) + uprightLabels,
         ),

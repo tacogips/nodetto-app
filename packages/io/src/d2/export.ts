@@ -602,9 +602,16 @@ export function exportD2(document: Document, pageId: string): D2ExportReport {
         elementId: element.id,
         message: "Freehand paths have no native D2 shape and were omitted.",
       });
+    if (element.type === "draw.sketch")
+      warnings.push({
+        elementId: element.id,
+        message:
+          "Freehand sketch boxes have no native D2 shape and were omitted.",
+      });
   }
   const exportable = supportedNodes.filter(
-    (element) => element.type !== "draw.freehand",
+    (element) =>
+      element.type !== "draw.freehand" && element.type !== "draw.sketch",
   );
   const exportableIds = new Set(exportable.map((element) => element.id));
   const parent = new Map<string, string>();

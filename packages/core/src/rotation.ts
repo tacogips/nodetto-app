@@ -12,6 +12,7 @@ const ROTATABLE_LEAF_TYPES = new Set([
   "text.note",
   "image.raster",
   "draw.freehand",
+  "draw.sketch",
   "erd.table",
   "uml.class",
   "state.node",

@@ -68,6 +68,10 @@ export const Tool = {
   Hand: "hand",
   Comment: "comment",
   Freehand: "draw.freehand",
+  FreehandMarker: "draw.freehand:marker",
+  FreehandHighlighter: "draw.freehand:highlighter",
+  FreehandEraser: "draw.eraser",
+  FreehandBox: "draw.sketch",
   EditPoints: "edit.points",
   EditFill: "edit.paint",
   EditStroke: "edit.stroke-paint",
@@ -189,6 +193,17 @@ export const Tool = {
 /** A closed union: only values declared in Tool are valid tools. */
 export type ToolKind = (typeof Tool)[keyof typeof Tool];
 export const TOOLS: readonly ToolKind[] = Object.values(Tool);
+export const FREEHAND_TOOLS = [
+  Tool.Freehand,
+  Tool.FreehandMarker,
+  Tool.FreehandHighlighter,
+  Tool.FreehandEraser,
+] as const;
+
+export function isFreehandTool(tool: ToolKind): boolean {
+  return FREEHAND_TOOLS.some((freehandTool) => freehandTool === tool);
+}
+
 export const GEO_TOOLS = [
   Tool.Rectangle,
   Tool.Ellipse,
@@ -853,6 +868,8 @@ export function creationFor(tool: ToolKind): CreationTool | null {
     case Tool.Procedure:
     case Tool.Class:
       return { type: tool };
+    case Tool.FreehandBox:
+      return { type: "draw.sketch" };
     case Tool.Select:
     case Tool.CadMeasure:
     case Tool.Hand:
@@ -873,6 +890,9 @@ export function creationFor(tool: ToolKind): CreationTool | null {
     case Tool.UseCaseExtend:
     case Tool.UseCaseGeneralization:
     case Tool.Freehand:
+    case Tool.FreehandMarker:
+    case Tool.FreehandHighlighter:
+    case Tool.FreehandEraser:
     case Tool.EditPoints:
     case Tool.EditFill:
     case Tool.EditStroke:

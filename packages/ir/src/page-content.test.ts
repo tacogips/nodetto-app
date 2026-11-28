@@ -30,3 +30,11 @@ test("CAD pages allow shared resources and reject other types", () => {
     expect(pageAcceptsElementType("freeform", type)).toBe(true);
   }
 });
+
+test("freehand types are available on every non-CAD page", () => {
+  for (const kind of PAGE_KINDS) {
+    for (const type of ["draw.freehand", "draw.sketch"]) {
+      expect(pageAcceptsElementType(kind, type)).toBe(kind !== "cad3d");
+    }
+  }
+});

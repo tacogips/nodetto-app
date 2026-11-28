@@ -71,6 +71,10 @@ export function lintTextLayoutPage(
       !["frame", "group", "draw.freehand", "draw.path"].includes(
         element.type,
       ) &&
+      !(
+        element.type === "draw.sketch" &&
+        !(element.semantic as { label?: string }).label?.trim()
+      ) &&
       (element.visual.rotation ?? 0) === 0
     )
       bodies.push(item);

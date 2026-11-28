@@ -21,6 +21,30 @@ import {
 export function selectWorkspacePage(editor: Editor, id: WorkspaceId): void {
   const page = editor.store.getPage(editor.currentPageId);
   const targetKind = dedicatedPageKindFor(id);
+  if (id === "freehand") {
+    if (page?.kind === "cad3d") {
+      const pages = editor.store.listPages();
+      const existing =
+        pages.find((candidate) => candidate.kind === "freehand") ??
+        pages.find((candidate) => !dedicatedWorkspaceFor(candidate.kind));
+      if (existing) editor.setCurrentPage(existing.id);
+      else editor.createPage({ kind: "freehand", name: "Freehand" });
+    }
+    const current = editor.store.getPage(editor.currentPageId);
+    if (!editor.readOnly && current && current.kind !== "cad3d")
+      editor.setPageMode(current.id, "freehand", { history: "ignore" });
+    return;
+  }
+  if (
+    page &&
+    page.mode === "freehand" &&
+    targetKind === page.kind &&
+    page.kind !== "cad3d"
+  ) {
+    if (!editor.readOnly)
+      editor.setPageMode(page.id, null, { history: "ignore" });
+    return;
+  }
   if (targetKind && page?.kind !== targetKind) {
     const existing = editor.store
       .listPages()

@@ -32,6 +32,7 @@ import {
 } from "./registry/uml.ts";
 import {
   DRAW_FREEHAND,
+  DRAW_SKETCH,
   DRAW_PATH,
   SHAPE_GEO,
   TEXT_NOTE,
@@ -105,6 +106,7 @@ const DEFINITIONS: readonly ElementTypeDefinition[] = [
   SEQUENCE_MESSAGE,
   SEQUENCE_ACTIVATION,
   DRAW_FREEHAND,
+  DRAW_SKETCH,
   DRAW_PATH,
   SHAPE_GEO,
   TEXT_NOTE,

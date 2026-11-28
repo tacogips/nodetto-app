@@ -13,6 +13,7 @@ import { databaseObjectShapeUtils } from "./databaseObject.ts";
 
 import { groupShapeUtil } from "../group.ts";
 import { freehandShapeUtil } from "./freehand.ts";
+import { sketchShapeUtil } from "./sketch.ts";
 import { compoundPathShapeUtil } from "./compound-path.ts";
 import { ShapeUtilRegistry } from "../shape-util.ts";
 import { edgeShapeUtil } from "./edge.ts";
@@ -116,6 +117,7 @@ export function createDefaultRegistry(): ShapeUtilRegistry {
     })
     .register(geoShapeUtil)
     .register(freehandShapeUtil)
+    .register(sketchShapeUtil)
     .register(compoundPathShapeUtil)
     .register(frameShapeUtil)
     .register(uiControlShapeUtil)

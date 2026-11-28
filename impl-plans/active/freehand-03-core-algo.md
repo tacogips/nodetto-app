@@ -62,3 +62,17 @@ Non-goals: no DOM/Node APIs, no Douglas-Peucker range re-scans, no changes to `p
 ## Progress
 
 Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+
+### 2026-11-28 — implementation
+
+Implemented the assigned presets, single-pass smoothing and simplification, shared pressure geometry, brush-aware rendering and cache invalidation. The accepted design sections 5.1–5.2 and dependency freehand-01-ir were checked before implementation.
+
+- `packages/core/src/freehand/presets.ts`: before `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`, final `d3aa0c9f6d64b0172259e4b140cf242b22e5b7b9`.
+- `packages/core/src/freehand/smooth.ts`: before `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`, final `a98e7b4ad908cadb724712d1302fa42f488b33c8`.
+- `packages/core/src/pressure-stroke.ts`: before `177550459127890945e85a7b237b73aeb26e3ad1`, final `3406c6d84411190bec251cb7affac424310cf519`.
+- `packages/core/src/shapes/freehand.ts`: before `fbd1f9bdb7ddad22fed8e0840b62505d97ef197c`, final `954433b70cd2b4a15b0bc1cfa6224d2669e7584e`.
+- `packages/core/src/freehand/smooth.test.ts`: before `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`, final `b4e639ca564240670fd0811b2e195f439d81b7c4`.
+- `packages/core/src/pressure-stroke.test.ts`: before `b888eb85f4d7cf85415555b82d99582e62ba1afb`, final `cbc389396ba73afb712b2fa2e9b0948c3c38c519`.
+- `packages/core/src/freehand-geometry.test.ts`: before `15298d759b3cb360a492bb368c98c9fa14fe74d1`, final `61a9d2dc0d45181d9d63e35fa628b5be8723abd5`.
+
+Scoped Biome and Bun gate passed (17 tests, 0 failures); strict scoped TypeScript with noUncheckedIndexedAccess passed. Complete logs and individual fresh-read edit intentions are under `tmp/freehand-s983/freehand-03-core-algo/`. The initial strict typecheck exposed test-only matcher typing issues, corrected before the final passing runs. Formal review and integration remain downstream.

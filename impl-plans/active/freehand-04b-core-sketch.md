@@ -56,3 +56,23 @@ Non-goals: do not implement eraser, conversion actions, SVG export, or gestures 
 ## Progress
 
 Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+
+### 2026-11-28 implementation
+
+Implemented immutable viewBox geometry, O(1) pad descriptors, shape registrations, optional labels, capacity warnings, lint exclusion, and core/tool exports. Tests cover resize/undo, rotated transforms, docking/picking, label editing, lint exclusion, capacity boundaries, and registered semantics. Formal review and integration remain downstream.
+
+Fresh-read Git blob hashes (per-edit records and formatter details are in `tmp/freehand-s983/freehand-04b-core-sketch/`):
+
+- `packages/core/src/shapes/sketch.ts`: `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` -> `8e1c28e67cc3f97a94172cb8b0dda0f0842da619`.
+- `packages/core/src/shapes/index.ts`: `e91e9cbea459dbda364cd819a137beed4c423648` -> `636405dc921ad67426e0c353fc82b6a878e34518`.
+- `packages/core/src/rotation.ts`: `5b99c57d50c36395ff45460fd9f8fbd640cb15e4` -> `a66eba033d2d51386834e5940dd1b2ee1c5a3949`.
+- `packages/core/src/editor/style-text.ts`: `156e3424a45f235f04a6bb5d5c579eed4be41aac` -> `67f8f497a34bc15a5cbb34d10cb6d30c7d15f21b`.
+- `packages/core/src/shape-warnings.ts`: `65c8fd267716c74dd46a04a75e14e8e168ee9721` -> `22b48b5f338745a5d67595e95dd5a760ee29b072`.
+- `packages/core/src/text-layout-lint/engine.ts`: `711de6ad6e7a7a0659b720ccbd516ed596320f2b` -> `4456142f71ee477dedfa27fc7ac71cc1e461517f`.
+- `packages/core/src/index.ts`: `4018a0b092bcde25852da51882f532ab8277e573` -> `8eb7a037f899f44d4f4b7f0d998e84f4f6dd93ed`.
+- `packages/ui-solid/src/tools.ts`: `113399d477a042a8e293265a17883883c09bba77` -> `d03c5805f0564aeef5762ec25c4130f9173935bd`.
+- `packages/core/src/shapes/sketch.test.ts`: `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` -> `412e269f9ba5dc521f142a63291b7245ee546dba`.
+- `packages/core/src/shape-warnings.test.ts`: `5e8fd75cc4e2362bd148c2aa1ca6271ca533658b` -> `9f8a370d20b841e8fdd57035277b460be32b345e`.
+- Plan pre-append: `beca8dab58ba9ba89a02f8e32278d1420a7953e0`; post-append hash is recorded in `tmp/freehand-s983/freehand-04b-core-sketch/plan-edit.json`.
+
+Verification: focused Biome and Bun gate exit 0 (19 tests, 0 failures); scoped strict TypeScript exit 0; catalogue suite exit 0 (5 tests, 0 failures). Complete logs are under `tmp/freehand-s983/freehand-04b-core-sketch/`.

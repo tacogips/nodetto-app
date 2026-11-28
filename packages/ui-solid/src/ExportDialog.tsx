@@ -327,6 +327,8 @@ export function ExportDialog(props: ExportDialogProps): JSX.Element {
           props.editor,
           artboardFormat(),
           scale(),
+          rasterizeSvg,
+          props.canvasMode,
         );
         await saveFile(
           "artboards.zip",
@@ -445,6 +447,7 @@ export function ExportDialog(props: ExportDialogProps): JSX.Element {
                 <Artwork
                   editor={props.editor}
                   format={format()}
+                  canvasMode={props.canvasMode}
                   save={props.saveArtwork}
                   hasSelection={signals.selection().size > 0}
                   id={selected()?.type === "frame" ? selected()?.id : undefined}
@@ -674,6 +677,7 @@ export async function exportArtboardsZip(
   format: "png" | "svg",
   scale: number,
   rasterize = rasterizeSvg,
+  canvasMode?: "light" | "dark",
 ): Promise<Uint8Array> {
   const ids = orderedTopLevelFrames(
     editor.store,
@@ -684,7 +688,7 @@ export async function exportArtboardsZip(
   const files = [];
   for (const [index, id] of ids.entries()) {
     const frame = editor.store.get(id);
-    const svg = editor.exportArtboardSvg(id);
+    const svg = editor.exportArtboardSvg(id, { canvasMode });
     if (!frame || !svg) throw new Error("Cannot export an artboard.");
     const contents =
       format === "svg"

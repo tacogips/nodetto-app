@@ -47,3 +47,21 @@ Non-goals: do not edit `Toolbar.tsx`, `Canvas.tsx`, `FreehandInput.tsx`, or `Ins
 ## Progress
 
 Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+
+### 2026-11-28 implementation
+
+- Implemented the freehand workspace, universal non-CAD palette/search, numbered pages and freehand page switching. Tests cover all workspaces, CAD exclusion, dedicated page restoration, and page creation.
+- Fresh-read git blob hashes before -> after (pre-node snapshot to current):
+  - `packages/ui-solid/src/workspaces.ts`: `2b0401d50a8336278efa4a747b785169e8df5081` -> `f4ec23b41f4164af31b504d7b59a9ef3a4bd82e2`
+  - `packages/ui-solid/src/shape-palette.ts`: `2c55e8a9c217bf496110067f50db046719e26337` -> `d2adf6dbd0a8819f4f027cf07d042d5a59531917`
+  - `packages/ui-solid/src/shape-search.ts`: `92288a790d2e70654ab0a28435ff896544f82368` -> `417b6959e2ccd0fc271c9da2b349609a389ff758`
+  - `packages/ui-solid/src/ShapePalette.tsx`: `3ed2af4493585530538323fb573d22e075717dfa` -> `4e6215398897fc610d21860327a6098f53aaa22f`
+  - `packages/ui-solid/src/page-kind-ui.ts`: `75d9835e539cd3a88c40e39f60c9bf9f91d97e19` -> `269384fe7c8bac927cdad781f81ce5d07145f952`
+  - `apps/desktop/src/shell/workspace.ts`: `45dc0796cfb10b3a84f82d28e0cea3804616f8ca` -> `3644b37dc5a3fdf9280250277589366dc8a7c1d7`
+  - `packages/ui-solid/src/workspaces.test.ts`: `ef3cc6881bd0c8db648105edded87af9d256d8df` -> `0bb63696c9d8b5b163ff63021de383f8cb82e8f0`
+  - `packages/ui-solid/src/cad-palette.test.ts`: `d6ec6a188aae49117afbad1918d24938a3acf02d` -> `d6ec6a188aae49117afbad1918d24938a3acf02d`
+  - `packages/ui-solid/src/freehand-palette.test.ts`: `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` -> `d98f7448e7ed4087c364c2638815a39ce9418414` (new)
+  - `apps/desktop/src/page-workspace.test.ts`: `8182ba410ef2ffa4fe4a87919acef382696111dd` -> `c1282206690e2ae6f250af923d8bd0187378c529`
+  - Plan before append: `48fec793552952bfd28219b0cdc2ff977f706a31`; after hash recorded in `tmp/freehand-s983/freehand-08-ui-workspaces/plan-edit.json`.
+- Assigned Biome and Bun gate: exit 0, 24 passed, 0 failed; `tmp/freehand-s983/freehand-08-ui-workspaces/gate-final.log`. UI-only strict noUncheckedIndexedAccess typecheck: exit 0. Desktop-inclusive strict check: exit 2 due to five diagnostics in unchanged `compare-dialog.ts`, `CompareDialog.tsx`, and `pdf-export.ts`; see `typecheck-attempt.log`. These files are outside this plan's ownership.
+- Formal review and integration verification remain downstream.

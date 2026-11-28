@@ -244,3 +244,60 @@ test("raster encoding selects PNG by default and JPEG quality when requested", a
     }
   }
 });
+
+test("page, selection and artboard snapshots use the canvas theme while legacy ink stays unchanged", () => {
+  const editor = new Editor({ registry: createDefaultRegistry() });
+  const points = [
+    { x: 0, y: 0 },
+    { x: 20, y: 20 },
+  ];
+  const ink = editor.createElement("draw.freehand", {
+    semantic: { points, brush: "pen" },
+    visual: { x: 10, y: 10, width: 20, height: 20, style: { strokeWidth: 2 } },
+  });
+  expect(editor.store.get(ink)?.visual.style?.stroke).toBeUndefined();
+  const sketch = editor.createElement("draw.sketch", {
+    semantic: { strokes: [{ id: "stroke", points, brush: "pen" }] },
+    visual: { x: 40, y: 10, width: 100, height: 100 },
+  });
+  const legacy = editor.createElement("draw.freehand", {
+    semantic: { points },
+    visual: { x: 10, y: 50, width: 20, height: 20 },
+  });
+  const frame = editor.createElement("frame", {
+    semantic: { name: "Artwork", memberIds: [ink, sketch, legacy] },
+    visual: { x: 0, y: 0, width: 200, height: 200 },
+  });
+  editor.selection.set([ink, sketch, legacy]);
+  for (const scope of [{ wholePage: true }, {}, { artboardId: frame }]) {
+    const dark = rasterExportSnapshot(editor, {
+      ...scope,
+      canvasMode: "dark",
+    }).svg;
+    const light = rasterExportSnapshot(editor, {
+      ...scope,
+      canvasMode: "light",
+    }).svg;
+    const omitted = rasterExportSnapshot(editor, scope).svg;
+    const elementMarkup = (svg: string, id: string) => {
+      const start = svg.indexOf(`<g data-id="${id}"`);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const end = svg.indexOf('<g data-id="', start + 1);
+      return svg.slice(start, end < 0 ? undefined : end);
+    };
+    const darkInk = elementMarkup(dark, ink);
+    const darkSketch = elementMarkup(dark, sketch);
+    const darkLegacy = elementMarkup(dark, legacy);
+    expect(darkInk).toContain('stroke="#f8fafc"');
+    expect(darkInk).not.toContain("#1d2a2e");
+    expect(darkSketch).toContain('fill="#1f2427"');
+    expect(darkSketch).toContain('stroke="#f8fafc"');
+    expect(darkLegacy).toContain('stroke="#1d2a2e"');
+    expect(darkLegacy).not.toContain("#f8fafc");
+    expect(elementMarkup(light, ink)).toContain('stroke="#1d2a2e"');
+    expect(elementMarkup(light, sketch)).toContain('fill="#fffdf8"');
+    expect(elementMarkup(light, sketch)).toContain('stroke="#1d2a2e"');
+    expect(elementMarkup(light, legacy)).toContain('stroke="#1d2a2e"');
+    expect(omitted).toBe(light);
+  }
+});

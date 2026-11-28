@@ -90,3 +90,36 @@ describe("per-page modes", () => {
     expect(editor.store.getPage(first)?.mode).toBe("class");
   });
 });
+
+test("freehand mode preserves non-CAD pages and restores dedicated workspaces", () => {
+  for (const kind of ["pcb", "bpmn", "breadboard", "freeform"] as const) {
+    const editor = new Editor();
+    const id = editor.createPage({ kind, name: "Example" });
+    selectWorkspacePage(editor, "freehand");
+    expect(editor.currentPageId).toBe(id);
+    expect(editor.store.getPage(id)?.mode).toBe("freehand");
+    if (kind !== "freeform") {
+      selectWorkspacePage(editor, kind);
+      expect(editor.currentPageId).toBe(id);
+      expect(editor.store.getPage(id)?.mode).toBeUndefined();
+    }
+  }
+});
+
+test("freehand mode leaves CAD for an existing freehand page", () => {
+  const editor = new Editor();
+  const freehand = editor.createPage({ kind: "freehand", name: "Ink" });
+  selectWorkspacePage(editor, "cad3d");
+  selectWorkspacePage(editor, "freehand");
+  expect(editor.currentPageId).toBe(freehand);
+  expect(editor.store.getPage(freehand)?.mode).toBe("freehand");
+});
+
+test("freehand mode leaves CAD for an existing general page when no freehand page exists", () => {
+  const editor = new Editor();
+  const general = editor.currentPageId;
+  selectWorkspacePage(editor, "cad3d");
+  selectWorkspacePage(editor, "freehand");
+  expect(editor.currentPageId).toBe(general);
+  expect(editor.store.getPage(general)?.mode).toBe("freehand");
+});

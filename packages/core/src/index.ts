@@ -434,8 +434,14 @@ export {
   type PrototypeSmartPlan,
   type PrototypeSmartStep,
 } from "./prototype.ts";
+export * from "./freehand/presets.ts";
+export * from "./freehand/smooth.ts";
+export * from "./shapes/sketch.ts";
 export { freehandGeometry } from "./shapes/freehand.ts";
 export {
+  pressureStrokeGeometry,
+  type PressureRange,
+  type PressureStrokeGeometry,
   pressureStrokeContains,
   pressureStrokeOutline,
   type PressureStrokeOutline,
@@ -731,6 +737,8 @@ export {
   Tool,
   TOOLS,
   GEO_TOOLS,
+  FREEHAND_TOOLS,
+  isFreehandTool,
   BPMN_TOOLS,
   BREADBOARD_TOOLS,
   PCB_TOOLS,

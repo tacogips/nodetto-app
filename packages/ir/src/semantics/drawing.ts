@@ -5,6 +5,7 @@ import type {
   ElementId,
   FontFeatureSetting,
   FontVariationAxis,
+  BlendMode,
 } from "../types.ts";
 
 export const GEO_KINDS = [
@@ -71,9 +72,46 @@ export interface FreehandPoint {
   readonly controlOut?: { readonly x: number; readonly y: number };
 }
 
+export const FREEHAND_BRUSHES = ["pen", "marker", "highlighter"] as const;
+export type FreehandBrush = (typeof FREEHAND_BRUSHES)[number];
+export const SKETCH_PAD_STYLES = ["plain", "ruled", "grid", "dots"] as const;
+export type SketchPadStyle = (typeof SKETCH_PAD_STYLES)[number];
+export const MAX_SKETCH_STROKES = 512;
+export const MAX_SKETCH_POINTS = 20000;
+export const MIN_SKETCH_VIEWBOX = 1;
+export const DEFAULT_SKETCH_VIEWBOX_WIDTH = 320;
+export const DEFAULT_SKETCH_VIEWBOX_HEIGHT = 220;
+export const MIN_SKETCH_STROKE_WIDTH = 0.1;
+
+export interface SketchPoint extends FreehandPoint {
+  readonly break?: boolean;
+}
+export interface SketchStroke {
+  readonly id: string;
+  readonly points: readonly SketchPoint[];
+  readonly closed?: boolean;
+  readonly brush?: FreehandBrush;
+  readonly color?: string;
+  readonly width?: number;
+  readonly opacity?: number;
+  readonly blendMode?: BlendMode;
+  readonly smoothing?: number;
+  readonly streamline?: number;
+}
+export interface SketchSemantic {
+  readonly label?: string;
+  readonly viewBoxWidth?: number;
+  readonly viewBoxHeight?: number;
+  readonly padStyle?: SketchPadStyle;
+  readonly strokes: readonly SketchStroke[];
+}
+
 export interface FreehandSemantic {
   readonly points: readonly FreehandPoint[];
   readonly closed?: boolean;
+  readonly brush?: FreehandBrush;
+  readonly smoothing?: number;
+  readonly streamline?: number;
 }
 
 export const PATH_FILL_RULES = ["nonzero", "evenodd"] as const;

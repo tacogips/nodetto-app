@@ -36,6 +36,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ExportDialog,
+  canvasModeFor,
   type Camera3d,
   type CadViewControls,
   CopyShapesDialog,
@@ -783,7 +784,16 @@ export function App(props: AppProps): JSX.Element {
               ? exportHandlers.captureCadImage
               : undefined
           }
-          canvasMode={resolveCanvasMode(canvasBackground(), resolvedTheme())}
+          canvasMode={(() => {
+            editorSignals.rev();
+            return canvasModeFor(
+              props.editor.store.getPage(props.editor.currentPageId)?.kind,
+              {
+                diagram: resolveCanvasMode(canvasBackground(), resolvedTheme()),
+                pcb: resolveCanvasMode(pcbCanvasBackground(), resolvedTheme()),
+              },
+            );
+          })()}
           error={exportError()}
           onClose={() => setExportRequest(0)}
         />

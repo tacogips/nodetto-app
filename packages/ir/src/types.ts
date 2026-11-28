@@ -35,6 +35,7 @@ export const PAGE_KINDS = [
   "bpmn",
   "breadboard",
   "pcb",
+  "freehand",
   CAD_PAGE_KIND,
 ] as const;
 
@@ -47,6 +48,7 @@ export type PageKind = (typeof PAGE_KINDS)[number];
  */
 export const PAGE_MODES = [
   "flow",
+  "freehand",
   "app",
   "web",
   "erd",
@@ -75,6 +77,7 @@ const DEDICATED_PAGE_MODES: Readonly<Partial<Record<string, PageMode>>> = {
 
 /** Notation pages open in their notation's mode until another is chosen. */
 const KIND_PAGE_MODES: Readonly<Partial<Record<string, PageMode>>> = {
+  freehand: "freehand",
   erd: "erd",
   uml: "class",
   sequence: "sequence",
@@ -89,6 +92,8 @@ const KIND_PAGE_MODES: Readonly<Partial<Record<string, PageMode>>> = {
 export function pageModeOf(
   page: Pick<Page, "kind" | "mode">,
 ): PageMode | undefined {
+  if (page.kind === CAD_PAGE_KIND) return "cad3d";
+  if (page.mode === "freehand") return "freehand";
   return (
     DEDICATED_PAGE_MODES[page.kind] ??
     (page.mode === "cad3d" ? undefined : page.mode) ??

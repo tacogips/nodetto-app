@@ -216,3 +216,29 @@ test("warning cache tracks attachment availability independently of document rec
     [],
   );
 });
+
+test("sketch capacity warning respects both limits", () => {
+  const message =
+    "Exceeds recommended limit (512 strokes / 20,000 points); erase strokes or start a new box";
+  const stroke = { id: "s", points: [{ x: 1, y: 1 }] };
+  expect(
+    warnings(make("a", "draw.sketch", { strokes: Array(512).fill(stroke) })),
+  ).toEqual([]);
+  expect(
+    warnings(make("b", "draw.sketch", { strokes: Array(513).fill(stroke) })),
+  ).toEqual([message]);
+  expect(
+    warnings(
+      make("c", "draw.sketch", {
+        strokes: [{ ...stroke, points: Array(20000).fill(stroke.points[0]) }],
+      }),
+    ),
+  ).toEqual([]);
+  expect(
+    warnings(
+      make("d", "draw.sketch", {
+        strokes: [{ ...stroke, points: Array(20001).fill(stroke.points[0]) }],
+      }),
+    ),
+  ).toEqual([message]);
+});

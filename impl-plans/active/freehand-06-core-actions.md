@@ -56,3 +56,10 @@ Non-goals: do not edit `packages/core/src/index.ts` or `freehand-gesture.ts` (ow
 ## Progress
 
 Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+
+### 2026-11-28 implementation
+
+- Added `packages/core/src/freehand/actions.ts` and `actions.test.ts`; fresh-read initial state was missing for both, final git blob hashes `4980774e134c9220e8df666e0c628637179c43de` and `569a944bfcc19d9f939f062bdac68795f7b56dc4`, respectively. Per-edit intentions and intermediate hashes are recorded in `tmp/freehand-s983/freehand-06-core-actions/`.
+- Implemented capacity checks, paint and reference preflight, conversions and undoable commands. Focused Biome and Bun gate passed 8 tests, 0 failures (`gate-04.log`); scoped strict TypeScript check passed (`typecheck-03.log`). Earlier fixture and typing failures were corrected; complete logs are retained in the evidence directory.
+- Self-check identified remaining paint-compositing and multi-source packing contract questions; implementation is incomplete pending their correction and new verification. Formal review and integration remain downstream.
+- This plan's fresh-read pre-edit git blob was `07dddd7a7c7f1f4615eabd429d69ca65e715c832`; the post-edit hash is recorded in the handoff evidence.

@@ -12,6 +12,10 @@ export function newPageOptionsFor(
   pages: readonly Pick<Page, "kind">[],
   cadAllowed: boolean,
 ): CreatePageOptions {
+  if (currentPage?.kind === "freehand") {
+    const count = pages.filter(({ kind }) => kind === "freehand").length;
+    return { kind: "freehand", name: `Freehand ${count + 1}` };
+  }
   if (currentPage?.kind !== "cad3d" || !cadAllowed) return {};
   const count = pages.filter(({ kind }) => kind === "cad3d").length;
   return { kind: "cad3d", name: `3D CAD ${count + 1}` };

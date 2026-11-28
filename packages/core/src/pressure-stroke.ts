@@ -5,6 +5,19 @@ export interface PressureStrokeSample extends Vec {
   readonly radius: number;
 }
 
+export interface PressureRange {
+  readonly minFactor: number;
+  readonly maxFactor: number;
+}
+export interface PressureStrokeGeometry {
+  readonly samples: readonly (PressureStrokeSample & {
+    readonly pressure: number;
+  })[];
+  readonly left: readonly Vec[];
+  readonly right: readonly Vec[];
+  readonly closed: boolean;
+}
+
 export interface PressureStrokeOutline {
   readonly path: string;
   readonly samples: readonly PressureStrokeSample[];
@@ -112,13 +125,14 @@ function pointList(points: readonly Vec[]): string {
   return points.map((point) => `L${fmt(point.x)} ${fmt(point.y)}`).join(" ");
 }
 
-/** A derived, smoothed variable-width outline for pressure-bearing strokes. */
-export function pressureStrokeOutline(
+/** Shared renderer-equivalent samples and offsets. */
+export function pressureStrokeGeometry(
   points: readonly FreehandPoint[],
   closed: boolean,
   strokeWidth: number,
+  pressureRange: PressureRange = { minFactor: 0.2, maxFactor: 1.8 },
   tolerance = 0.5,
-): PressureStrokeOutline | null {
+): PressureStrokeGeometry | null {
   if (
     !points.some((point) => point.pressure !== undefined) ||
     !Number.isFinite(strokeWidth) ||
@@ -132,7 +146,12 @@ export function pressureStrokeOutline(
   );
   if (!flattened.length) return null;
   const rawRadii = flattened.map(
-    (sample) => (strokeWidth * (0.2 + 1.6 * sample.pressure)) / 2,
+    (sample) =>
+      (strokeWidth *
+        (pressureRange.minFactor +
+          (pressureRange.maxFactor - pressureRange.minFactor) *
+            sample.pressure)) /
+      2,
   );
   const radii = rawRadii.map((radius, index) => {
     if (!closed && (index === 0 || index === rawRadii.length - 1))
@@ -144,18 +163,9 @@ export function pressureStrokeOutline(
   const samples = flattened.map((sample, index) => ({
     x: sample.x,
     y: sample.y,
+    pressure: sample.pressure,
     radius: radii[index] ?? strokeWidth / 2,
   }));
-  if (samples.length === 1) {
-    const sample = samples[0] as PressureStrokeSample;
-    const r = sample.radius;
-    return {
-      path: `M${fmt(sample.x - r)} ${fmt(sample.y)} A${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(sample.x + r)} ${fmt(sample.y)} A${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(sample.x - r)} ${fmt(sample.y)} Z`,
-      samples,
-      bounds: { x: sample.x - r, y: sample.y - r, width: r * 2, height: r * 2 },
-      closed,
-    };
-  }
   const normalAt = (index: number): Vec => {
     const before = closed
       ? samples[(index - 1 + samples.length) % samples.length]
@@ -184,6 +194,41 @@ export function pressureStrokeOutline(
       y: sample.y - normal.y * sample.radius,
     };
   });
+  return { samples, left, right, closed };
+}
+
+/** A derived, smoothed variable-width outline for pressure-bearing strokes. */
+export function pressureStrokeOutline(
+  points: readonly FreehandPoint[],
+  closed: boolean,
+  strokeWidth: number,
+  tolerance = 0.5,
+  pressureRange?: PressureRange,
+): PressureStrokeOutline | null {
+  const geometry = pressureStrokeGeometry(
+    points,
+    closed,
+    strokeWidth,
+    pressureRange,
+    tolerance,
+  );
+  if (!geometry) return null;
+  const { left, right } = geometry;
+  const samples = geometry.samples.map(({ x, y, radius }) => ({
+    x,
+    y,
+    radius,
+  }));
+  if (samples.length === 1) {
+    const sample = samples[0] as PressureStrokeSample;
+    const r = sample.radius;
+    return {
+      path: `M${fmt(sample.x - r)} ${fmt(sample.y)} A${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(sample.x + r)} ${fmt(sample.y)} A${fmt(r)} ${fmt(r)} 0 1 0 ${fmt(sample.x - r)} ${fmt(sample.y)} Z`,
+      samples,
+      bounds: { x: sample.x - r, y: sample.y - r, width: r * 2, height: r * 2 },
+      closed,
+    };
+  }
   const firstLeft = left[0] as Vec;
   const lastRight = right.at(-1) as Vec;
   const path = closed

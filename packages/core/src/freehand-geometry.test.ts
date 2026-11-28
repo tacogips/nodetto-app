@@ -98,3 +98,21 @@ test("bounds match rendered geometry for inferred, explicit, tight and empty str
     freehandShapeUtil.getBounds(empty, makeEditor().createShapeContext()),
   ).toBeNull();
 });
+
+test("brush changes invalidate pressure geometry on the same points", () => {
+  const original = stroke();
+  const semantic = original.semantic as FreehandSemantic;
+  const legacy = freehandGeometry(original)!;
+  const marker = freehandGeometry({
+    ...original,
+    semantic: { ...semantic, brush: "marker" },
+  })!;
+  const highlighter = freehandGeometry({
+    ...original,
+    semantic: { ...semantic, brush: "highlighter" },
+  })!;
+  expect(legacy.pressureOutline).not.toBeNull();
+  expect(marker.pressureOutline).not.toEqual(legacy.pressureOutline);
+  expect(highlighter.pressureOutline).toBeNull();
+  expect(freehandGeometry(original)).toEqual(legacy);
+});

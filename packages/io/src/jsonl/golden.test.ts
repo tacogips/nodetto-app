@@ -40,6 +40,7 @@ const GOLDEN = [
   "slide-settings",
   "document-pages",
   "cad3d",
+  "freehand",
 ] as const;
 
 describe("golden files", () => {

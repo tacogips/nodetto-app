@@ -145,12 +145,26 @@ export async function renderArtworkCapture(
 
   let svg: string | null;
   if (target?.type === "frame") {
-    svg = editor.exportArtboardSvg(target.id, { background, resolveAsset });
+    svg = editor.exportArtboardSvg(target.id, {
+      background,
+      resolveAsset,
+      canvasMode: theme,
+    });
   } else if (target) {
     editor.selection.set([target.id]);
-    svg = editor.exportSelectionSvg({ padding, background, resolveAsset });
+    svg = editor.exportSelectionSvg({
+      padding,
+      background,
+      resolveAsset,
+      canvasMode: theme,
+    });
   } else {
-    svg = editor.exportPageSvg({ padding, background, resolveAsset });
+    svg = editor.exportPageSvg({
+      padding,
+      background,
+      resolveAsset,
+      canvasMode: theme,
+    });
   }
   if (svg === null)
     return {

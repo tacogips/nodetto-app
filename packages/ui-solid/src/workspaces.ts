@@ -35,6 +35,19 @@ export const WORKSPACES = [
       { tool: "edge", label: "Connector" },
     ],
   },
+  {
+    id: "freehand",
+    label: "Freehand",
+    design: false,
+    shapes: true,
+    tools: [
+      { tool: Tool.Freehand, label: "Pen" },
+      { tool: Tool.FreehandMarker, label: "Marker" },
+      { tool: Tool.FreehandHighlighter, label: "Highlighter" },
+      { tool: Tool.FreehandEraser, label: "Eraser" },
+      { tool: Tool.FreehandBox, label: "Freehand write" },
+    ],
+  },
   { id: "app", label: "App design", design: true, shapes: true, tools: [] },
   { id: "web", label: "Web design", design: true, shapes: true, tools: [] },
   {

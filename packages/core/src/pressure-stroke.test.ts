@@ -62,3 +62,27 @@ test("Bezier pressure is subdivided and closed outlines form an even-odd band", 
   expect(pressureStrokeContains({ x: 50, y: 2 }, closed)).toBe(true);
   expect(pressureStrokeContains({ x: 50, y: 40 }, closed)).toBe(false);
 });
+
+test("shared geometry matches rendered corner and marker taper", async () => {
+  const { pressureStrokeGeometry } = await import("./pressure-stroke.ts");
+  const points = [
+    { x: 0, y: 0, pressure: 0 },
+    { x: 20, y: 0, pressure: 1 },
+    { x: 20, y: 20, pressure: 0 },
+  ];
+  const geometry = pressureStrokeGeometry(points, false, 10)!;
+  const outline = pressureStrokeOutline(points, false, 10)!;
+  expect(geometry.samples[1]?.radius).toBe(5);
+  expect(geometry.left[1]?.x).toBeCloseTo(20 - 5 / Math.sqrt(2));
+  expect(geometry.left[1]?.y).toBeCloseTo(5 / Math.sqrt(2));
+  expect(
+    geometry.samples.map(({ x, y, radius }) => ({ x, y, radius })),
+  ).toEqual([...outline.samples]);
+  const marker = pressureStrokeGeometry(points, false, 10, {
+    minFactor: 0.82,
+    maxFactor: 1.18,
+  })!;
+  expect(marker.samples[0]?.radius).toBeCloseTo(4.1);
+  expect(marker.samples[2]?.radius).toBeCloseTo(4.1);
+  expect(outline.path).toContain("L16.4645 3.5355");
+});

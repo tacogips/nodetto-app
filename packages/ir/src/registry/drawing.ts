@@ -10,25 +10,75 @@ import {
   checkObject,
   checkString,
 } from "../checks.ts";
-import { error, type ValidationIssue } from "../issues.ts";
+import { error, warning, type ValidationIssue } from "../issues.ts";
 import {
+  FREEHAND_BRUSHES,
+  SKETCH_PAD_STYLES,
+  MAX_SKETCH_STROKES,
+  MAX_SKETCH_POINTS,
+  MIN_SKETCH_VIEWBOX,
+  MIN_SKETCH_STROKE_WIDTH,
   GEO_KINDS,
   MAX_PATH_CONTOURS,
   MAX_PATH_POINTS,
   PATH_FILL_RULES,
   TEXT_MARK_KINDS,
 } from "../semantics.ts";
+import { BLEND_MODES } from "../types.ts";
 import {
   noReferences,
   refFields,
   type ElementTypeDefinition,
 } from "./definition.ts";
 
+function validateFreehandPoint(
+  out: ValidationIssue[],
+  point: unknown,
+  at: string,
+): void {
+  if (!checkObject(out, point, at)) return;
+  checkNumber(out, point["x"], `${at}.x`);
+  checkNumber(out, point["y"], `${at}.y`);
+  checkNumber(out, point["pressure"], `${at}.pressure`, { optional: true });
+  for (const field of ["controlIn", "controlOut"]) {
+    const control = point[field];
+    if (control !== undefined && checkObject(out, control, `${at}.${field}`)) {
+      checkNumber(out, control["x"], `${at}.${field}.x`);
+      checkNumber(out, control["y"], `${at}.${field}.y`);
+    }
+  }
+}
+
+function validateBrush(
+  out: ValidationIssue[],
+  semantic: Record<string, unknown>,
+  path: string,
+): void {
+  checkEnum(out, semantic["brush"], `${path}.brush`, FREEHAND_BRUSHES, {
+    optional: true,
+  });
+  for (const field of ["smoothing", "streamline"]) {
+    checkUnitNumber(out, semantic[field], `${path}.${field}`);
+  }
+}
+function checkUnitNumber(
+  out: ValidationIssue[],
+  value: unknown,
+  path: string,
+): void {
+  if (
+    checkNumber(out, value, path, { optional: true, min: 0 }) &&
+    typeof value === "number" &&
+    value > 1
+  )
+    out.push(error("value.max", path, "must not exceed 1"));
+}
+
 export const DRAW_FREEHAND: ElementTypeDefinition = {
   type: "draw.freehand",
   category: "annotation",
   keyOrder: {
-    keys: ["points", "closed"],
+    keys: ["points", "closed", "brush", "smoothing", "streamline"],
     children: {
       points: {
         keys: ["x", "y", "pressure", "controlIn", "controlOut"],
@@ -48,31 +98,141 @@ export const DRAW_FREEHAND: ElementTypeDefinition = {
       return out;
     }
     const points = semantic["points"];
+    validateBrush(out, semantic, path);
     checkBoolean(out, semantic["closed"], `${path}.closed`, { optional: true });
     if (!checkArray(out, points, `${path}.points`)) {
       return out;
     }
     for (const [i, point] of points.entries()) {
       const at = `${path}.points[${i}]`;
-      if (!checkObject(out, point, at)) {
-        continue;
-      }
-      checkNumber(out, point["x"], `${at}.x`);
-      checkNumber(out, point["y"], `${at}.y`);
-      for (const field of ["controlIn", "controlOut"]) {
-        const control = point[field];
-        if (
-          control !== undefined &&
-          checkObject(out, control, `${at}.${field}`)
-        ) {
-          checkNumber(out, control["x"], `${at}.${field}.x`);
-          checkNumber(out, control["y"], `${at}.${field}.y`);
-        }
-      }
-      checkNumber(out, point["pressure"], `${at}.pressure`, {
+      validateFreehandPoint(out, point, at);
+    }
+    return out;
+  },
+};
+
+export const DRAW_SKETCH: ElementTypeDefinition = {
+  type: "draw.sketch",
+  category: "node",
+  onReferenceDeleted: "detach",
+  references: noReferences,
+  keyOrder: {
+    keys: ["label", "viewBoxWidth", "viewBoxHeight", "padStyle", "strokes"],
+    coordinates: ["viewBoxWidth", "viewBoxHeight"],
+    children: {
+      strokes: {
+        keys: [
+          "id",
+          "points",
+          "closed",
+          "brush",
+          "color",
+          "width",
+          "opacity",
+          "blendMode",
+          "smoothing",
+          "streamline",
+        ],
+        children: {
+          points: {
+            keys: ["x", "y", "pressure", "controlIn", "controlOut", "break"],
+            coordinates: ["x", "y"],
+            children: {
+              controlIn: { keys: ["x", "y"], coordinates: ["x", "y"] },
+              controlOut: { keys: ["x", "y"], coordinates: ["x", "y"] },
+            },
+          },
+        },
+      },
+    },
+  },
+  validateSemantic(semantic, path) {
+    const out: ValidationIssue[] = [];
+    if (!checkObject(out, semantic, path)) return out;
+    checkString(out, semantic["label"], `${path}.label`, {
+      optional: true,
+      allowEmpty: true,
+    });
+    for (const field of ["viewBoxWidth", "viewBoxHeight"]) {
+      checkNumber(out, semantic[field], `${path}.${field}`, {
         optional: true,
+        min: MIN_SKETCH_VIEWBOX,
       });
     }
+    checkEnum(
+      out,
+      semantic["padStyle"],
+      `${path}.padStyle`,
+      SKETCH_PAD_STYLES,
+      { optional: true },
+    );
+    const strokes = semantic["strokes"];
+    if (!checkArray(out, strokes, `${path}.strokes`)) return out;
+    const ids = new Set<string>();
+    let total = 0;
+    for (const [i, stroke] of strokes.entries()) {
+      const at = `${path}.strokes[${i}]`;
+      if (!checkObject(out, stroke, at)) continue;
+      if (
+        checkString(out, stroke["id"], `${at}.id`) &&
+        typeof stroke["id"] === "string"
+      ) {
+        if (ids.has(stroke["id"]))
+          out.push(
+            error(
+              "sketch.strokeDuplicate",
+              `${at}.id`,
+              "stroke ids must be unique",
+            ),
+          );
+        ids.add(stroke["id"]);
+      }
+      checkBoolean(out, stroke["closed"], `${at}.closed`, { optional: true });
+      validateBrush(out, stroke, at);
+      checkString(out, stroke["color"], `${at}.color`, { optional: true });
+      checkNumber(out, stroke["width"], `${at}.width`, {
+        optional: true,
+        min: MIN_SKETCH_STROKE_WIDTH,
+      });
+      checkUnitNumber(out, stroke["opacity"], `${at}.opacity`);
+      checkEnum(out, stroke["blendMode"], `${at}.blendMode`, BLEND_MODES, {
+        optional: true,
+      });
+      const points = stroke["points"];
+      if (!checkArray(out, points, `${at}.points`)) continue;
+      total += points.length;
+      if (points.length === 0)
+        out.push(
+          error(
+            "sketch.points",
+            `${at}.points`,
+            "a stroke requires at least one point",
+          ),
+        );
+      for (const [j, point] of points.entries()) {
+        const pointPath = `${at}.points[${j}]`;
+        validateFreehandPoint(out, point, pointPath);
+        if (
+          point !== null &&
+          typeof point === "object" &&
+          !Array.isArray(point)
+        )
+          checkBoolean(
+            out,
+            (point as Record<string, unknown>)["break"],
+            `${pointPath}.break`,
+            { optional: true },
+          );
+      }
+    }
+    if (strokes.length > MAX_SKETCH_STROKES || total > MAX_SKETCH_POINTS)
+      out.push(
+        warning(
+          "sketch.capacityExceeded",
+          `${path}.strokes`,
+          "sketch exceeds local authoring capacity",
+        ),
+      );
     return out;
   },
 };
@@ -138,22 +298,7 @@ export const DRAW_PATH: ElementTypeDefinition = {
         );
       for (const [pointIndex, point] of points.entries()) {
         const at = `${contourPath}.points[${pointIndex}]`;
-        if (!checkObject(out, point, at)) continue;
-        checkNumber(out, point["x"], `${at}.x`);
-        checkNumber(out, point["y"], `${at}.y`);
-        checkNumber(out, point["pressure"], `${at}.pressure`, {
-          optional: true,
-        });
-        for (const field of ["controlIn", "controlOut"]) {
-          const control = point[field];
-          if (
-            control !== undefined &&
-            checkObject(out, control, `${at}.${field}`)
-          ) {
-            checkNumber(out, control["x"], `${at}.${field}.x`);
-            checkNumber(out, control["y"], `${at}.${field}.y`);
-          }
-        }
+        validateFreehandPoint(out, point, at);
       }
     }
     if (total > MAX_PATH_POINTS)

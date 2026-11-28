@@ -8,6 +8,7 @@ import {
   BPMN_SHAPES,
   BREADBOARD_SHAPES,
   COMMON_SHAPES,
+  FREEHAND_SHAPES,
   DIAGRAM_SHAPES,
   INTERACTION_SHAPES,
   ICON_PALETTE_ITEM,
@@ -23,6 +24,7 @@ import type { WorkspaceId } from "./workspaces.ts";
 function paletteItems(): readonly ShapePaletteItem[] {
   const byTool = new Map<string, ShapePaletteItem>();
   for (const item of [
+    ...FREEHAND_SHAPES,
     ...COMMON_SHAPES,
     ...DIAGRAM_SHAPES,
     ...BPMN_SHAPES,
@@ -66,7 +68,9 @@ export function searchPaletteShapes(
       (item) =>
         matched.has(item.tool) ||
         words.every((word) =>
-          `${item.label} ${item.kitId ?? ""}`.toLowerCase().includes(word),
+          `${item.label} ${item.kitId ?? ""} ${FREEHAND_SHAPES.some((entry) => entry.tool === item.tool) ? `freehand ${item.tool === "draw.sketch" ? "sketch" : ""}` : ""}`
+            .toLowerCase()
+            .includes(word),
         ),
     )
     .sort(

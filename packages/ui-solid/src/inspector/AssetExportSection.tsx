@@ -40,6 +40,7 @@ export function AssetExportSection(props: {
   id?: ElementId;
   hasSelection: boolean;
   format: ExportFormat;
+  canvasMode?: "light" | "dark";
   save?: SaveArtwork;
 }): JSX.Element {
   const signals = createEditorSignals(props.editor);
@@ -77,6 +78,7 @@ export function AssetExportSection(props: {
     rasterExportSnapshot(props.editor, {
       artboardId: scope() === "artboard" ? props.id : undefined,
       wholePage: scope() === "page",
+      canvasMode: props.canvasMode,
       padding: padding(),
       background:
         format() === "jpg" && transparent()

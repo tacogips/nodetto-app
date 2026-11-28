@@ -21,6 +21,7 @@ import {
 
 export const SHAPE_CATEGORIES = [
   { id: "general", label: "General" },
+  { id: "freehand", label: "Freehand" },
   { id: "flowchart", label: "Flowchart" },
   { id: "uml-class", label: "UML class" },
   { id: "uml-component", label: "UML component" },
@@ -86,6 +87,7 @@ const LISTINGS: Readonly<Record<ShapeCategoryId, Listing>> = {
     [Tool.Frame, "Frame"],
     [Tool.Connector, "Connector"],
   ],
+  freehand: [[Tool.FreehandBox, "Freehand write"]],
   flowchart: [
     [Tool.FlowStart, "Start"],
     [Tool.FlowEnd, "End"],

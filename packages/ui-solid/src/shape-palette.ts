@@ -21,6 +21,10 @@ export const PALETTE_ICONS = {
     "M16 6a10 10 0 110 20 10 10 0 010-20zM16 10a6 6 0 110 12 6 6 0 010-12z",
   final: "M16 3a13 13 0 110 26 13 13 0 010-26zM16 9a7 7 0 110 14 7 7 0 010-14z",
   draw: "M4 25l3-8L22 2l8 8-15 15-8 3zM19 5l8 8",
+  marker: "M5 24l3-7L22 3l7 7-14 14-7 3zM19 6l7 7",
+  highlighter: "M4 23l5-8L21 3l8 8-12 12-8 5H4zM17 7l8 8M3 29h18",
+  eraser: "M3 20L19 4l10 10-14 14H9zM8 15l10 10M15 28h14",
+  sketchBox: "M3 5h26v22H3zM7 20q4-10 8-3t10-6",
   component: "M7 5h22v23H7zM3 10h8v5H3zM3 20h8v5H3z",
   provided: "M2 16h10m16 0a8 8 0 11-16 0 8 8 0 0116 0z",
   required: "M2 16h12m12-9a9 9 0 000 18",
@@ -109,6 +113,14 @@ export const UI_CONTROL_SHAPES: readonly ShapePaletteItem[] = [
   { tool: Tool.SelectControl, label: "Select", icon: "rect" },
   { tool: Tool.Checkbox, label: "Checkbox", icon: "rect" },
   { tool: Tool.Toggle, label: "Switch", icon: "node" },
+];
+
+export const FREEHAND_SHAPES: readonly ShapePaletteItem[] = [
+  { tool: Tool.Freehand, label: "Pen", icon: "draw" },
+  { tool: Tool.FreehandMarker, label: "Marker", icon: "marker" },
+  { tool: Tool.FreehandHighlighter, label: "Highlighter", icon: "highlighter" },
+  { tool: Tool.FreehandEraser, label: "Eraser", icon: "eraser" },
+  { tool: Tool.FreehandBox, label: "Freehand write", icon: "sketchBox" },
 ];
 
 export const COMMON_SHAPES: readonly ShapePaletteItem[] = [
@@ -386,6 +398,19 @@ export function iosKitShapes(): readonly ShapePaletteItem[] {
 
 /** Ordered authoring priorities; every workspace must make an explicit choice. */
 const PRIMARY_TOOLS = {
+  freehand: [
+    Tool.Freehand,
+    Tool.FreehandMarker,
+    Tool.FreehandHighlighter,
+    Tool.FreehandEraser,
+    Tool.FreehandBox,
+    Tool.Text,
+    Tool.Note,
+    Tool.Rectangle,
+    Tool.Ellipse,
+    Tool.Connector,
+    Tool.Frame,
+  ],
   bpmn: [
     Tool.BpmnStartEvent,
     Tool.BpmnTask,
@@ -485,6 +510,7 @@ const PRIMARY_TOOLS = {
 } as const satisfies Record<WorkspaceId, readonly ToolKind[]>;
 
 const PALETTE_SHAPES = [
+  ...FREEHAND_SHAPES,
   ...INTERACTION_SHAPES,
   ...UI_CONTROL_SHAPES,
   ...COMMON_SHAPES,
@@ -553,11 +579,12 @@ export function shapePaletteGroups(
       : []),
     ...(id === "app" ? iosKitShapes() : []),
     ...(["web", "app", "all", "flow"].includes(id) ? INTERACTION_SHAPES : []),
-    ...(workspaceById(id).design
-      ? [{ tool: Tool.Freehand, label: "Freehand", icon: "draw" } as const]
-      : []),
+    ...FREEHAND_SHAPES.filter(
+      (item) => !PRIMARY_TOOLS[id].some((tool) => tool === item.tool),
+    ),
   ];
   const category = (tool: ToolKind): string => {
+    if (FREEHAND_SHAPES.some((item) => item.tool === tool)) return "Freehand";
     if (INTERACTION_SHAPES.some((item) => item.tool === tool))
       return "Screens & transitions";
     if (UI_CONTROL_SHAPES.some((item) => item.tool === tool))

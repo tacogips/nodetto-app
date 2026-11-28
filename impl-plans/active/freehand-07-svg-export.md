@@ -57,3 +57,15 @@ Non-goals: do not modify `elementGroup` (`document.ts:74-100`), do not alter SVG
 ## Progress
 
 Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+
+### 2026-11-28 implementation
+
+- Implemented canvas-mode ink, legacy preservation, bounded sketch pads, clipped ink, and one layer-opacity group. Formal review and integration remain downstream.
+- Fresh-read git blob hashes (before → after):
+  - `packages/core/src/svg-export/theme.ts`: `940bf02a4f1a10a68d9509c9820fdfed658bd5e3` → `14ec2641f984e49a59190ca74a5b662170f990e0`
+  - `packages/core/src/svg-export/document.ts`: `8b9b9433c4dddfe0bba33265a75abb43fc0232af` → `2d4f2e9403d7f131c2c02bcfd12459bd45261507`
+  - `packages/core/src/svg-export/shapes.ts`: `d4fe61a6339f3927e76b7dfac5f1ef406c50fd06` → `6158bf7b37acb65690d834c24fd35cf5b178555b`
+  - `packages/core/src/svg-export/freehand-sketch.test.ts`: `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` → `12e045cd1bbea619f0b502c94ab3f315a68021ee`
+- Plan fresh-read before hash: `1dd4e3ee571728112fa282801a4fce34d340c2c1`; after hash recorded in `tmp/freehand-s983/freehand-07-svg-export/plan-after.json` (self-referential hash cannot be embedded).
+- Focused Biome and Bun gate: exit 0, 4 tests passed, 0 failed; `tmp/freehand-s983/freehand-07-svg-export/gate-final.log`.
+- Scoped strict TypeScript with `noUncheckedIndexedAccess`: exit 0; `tmp/freehand-s983/freehand-07-svg-export/typecheck-final.log`.

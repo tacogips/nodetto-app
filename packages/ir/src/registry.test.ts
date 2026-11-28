@@ -20,6 +20,7 @@ const DESIGN_TABLE_TYPES: readonly string[] = [
   "sequence.message",
   "sequence.activation",
   "draw.freehand",
+  "draw.sketch",
   "draw.path",
   "shape.geo",
   "text.note",

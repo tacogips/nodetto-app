@@ -37,15 +37,28 @@ const GENERAL = [
   "frame",
   "group",
   "draw.freehand",
+  "draw.sketch",
   "draw.path",
   "image.raster",
 ];
 
 /** Types typically drawn on each page kind. */
 const TYPICAL: Readonly<Record<PageKind, readonly string[]>> = {
+  freehand: [
+    "draw.freehand",
+    "draw.sketch",
+    "draw.path",
+    "shape.geo",
+    "text.note",
+    "edge.generic",
+    "frame",
+    "group",
+    "image.raster",
+  ],
   freeform: GENERAL,
   architecture: [...GENERAL, "usecase.node", "usecase.relationship"],
   erd: [
+    "draw.sketch",
     "erd.table",
     "erd.view",
     "erd.materialized-view",
@@ -56,6 +69,7 @@ const TYPICAL: Readonly<Record<PageKind, readonly string[]>> = {
     "frame",
   ],
   uml: [
+    "draw.sketch",
     "uml.class",
     "uml.association",
     "uml.component",
@@ -67,15 +81,23 @@ const TYPICAL: Readonly<Record<PageKind, readonly string[]>> = {
     "text.note",
     "frame",
   ],
-  flowchart: ["shape.geo", "node.generic", "edge.generic", "text.note"],
-  state: ["state.node", "state.transition", "text.note"],
+  flowchart: [
+    "draw.sketch",
+    "shape.geo",
+    "node.generic",
+    "edge.generic",
+    "text.note",
+  ],
+  state: ["draw.sketch", "state.node", "state.transition", "text.note"],
   sequence: [
+    "draw.sketch",
     "sequence.participant",
     "sequence.message",
     "sequence.activation",
     "text.note",
   ],
   bpmn: [
+    "draw.sketch",
     "bpmn.participant",
     "bpmn.lane",
     "bpmn.task",
@@ -94,6 +116,7 @@ const TYPICAL: Readonly<Record<PageKind, readonly string[]>> = {
     "bpmn.dataAssociation",
   ],
   breadboard: [
+    "draw.sketch",
     "breadboard.board",
     "breadboard.wire",
     "breadboard.resistor",
@@ -110,6 +133,7 @@ const TYPICAL: Readonly<Record<PageKind, readonly string[]>> = {
     "text.note",
   ],
   pcb: [
+    "draw.sketch",
     "pcb.board",
     "pcb.footprint",
     "pcb.track",
@@ -207,7 +231,11 @@ export function typesCommand(
       ? [
           "Equal from and to draw a self-call loop; connect from a participant to itself creates one on the next row.",
         ]
-      : undefined;
+      : type === "draw.sketch"
+        ? [
+            "Valid on all non-cad3d page kinds; omitted viewBox uses immutable 320x220 defaults.",
+          ]
+        : undefined;
   if (format === "json")
     return ok(
       `${JSON.stringify(

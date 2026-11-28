@@ -48,3 +48,18 @@ Non-goals: do not build the native Rust CLI binary or write `apps/cli/src/native
 ## Progress
 
 Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+
+### 2026-11-28 implementation
+
+- Implemented CLI freehand type discovery, theme validation and SVG/PDF/capture theme forwarding; added CLI behavioral tests. Default export remains light.
+- Fresh-read Git blob hashes before/after edits:
+  - `apps/cli/src/types-command.ts`: `1e4f106a215c6cc145da836bde2c351e2dbbfe1f` -> `6d4064daa8d59ecc00258334041360d281cc0ec6`.
+  - `apps/cli/src/export-command.ts`: `0c3daa9115e83b3e1f1a010124ce4c6afdf55229` -> `327b23931a5b3000c3c76e4165aff404361c12ef`.
+  - `apps/cli/src/help.ts`: `10c1528da231ae3fc2b424311c373a5b653bb14a` -> `620e5cece8e48874f5f886534dd4df5973f59ba4`.
+  - `apps/cli/src/capture-artwork.ts`: `d8005025f06ad187fce975098d3f11b7a857656f` -> `eedaeb10ea40a7d08f9f0ca48f91f03e88a0d175`.
+  - `apps/cli/src/freehand-commands.test.ts`: `missing` -> `77343fe3a9cc1162e8bb8d1e3a26c9c04612f3ce`.
+  - `apps/cli/src/export-command.test.ts`: `85b67d2b9c37f774d08918847bdca66e7affb85f` -> `1bb3fc78c6245f06e6fac34527d7b40cfe6c3241`.
+  - `apps/cli/src/capture-command.test.ts`: `e67b9e297f6597f3f62aa0622d0842c829e442aa` -> `e78e91ffeb7cac4e461ad4d8debd65d02ef8a71d`.
+- Plan before append: `ddf6c30101b9c8489104a3cbdd325b2693c07250`.
+- Focused Biome and Bun gate: exit 0, 71 passed, 0 failed; `tmp/freehand-s983/freehand-11-cli-commands/gate-final.log`. Scoped repository-options TypeScript check: exit 0, `tmp/freehand-s983/freehand-11-cli-commands/typecheck-repo-options.log`. Extra strict `noUncheckedIndexedAccess` check reports two existing diagnostics in out-of-scope `apps/cli/src/raster-backend.ts:125-126`; `tmp/freehand-s983/freehand-11-cli-commands/typecheck.log`.
+- Formal review and integration remain downstream.
