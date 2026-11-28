@@ -1,6 +1,6 @@
 # freehand-15b-ui-canvas-input — Canvas Mode Propagation, FreehandInput Direct Ink Entry, Double-Click, Tool-Switch Exit, and Escape Precedence
 
-- Wave: 4 (continuation s984; prior Wave 7) | `dependsOn`: `freehand-12-ui-views-toolbar` | Design: `design-docs/specs/design-freehand.md` (Section 6.4 steps 1, 4, 5, FH-D05, FH-D08, FH-D09)
+- Wave: 5 (continuation s985; parallel with `freehand-14-cli-parity-docs`) | `dependsOn`: `freehand-09-core-gesture-collab`, `freehand-12-ui-views-toolbar`, `freehand-15a-ui-toolbar-pages` | Design: `design-docs/specs/design-freehand.md` (Section 6.4 steps 1, 4, 5, FH-D05, FH-D08, FH-D09)
 - Owned source/tests: `packages/ui-solid/src/FreehandInput.tsx`, `packages/ui-solid/src/Canvas.tsx`, `packages/ui-solid/src/canvas/visual-units.tsx`, `packages/ui-solid/src/interaction/pointer.ts`, `packages/ui-solid/src/interaction/keyboard.ts`, `packages/ui-solid/src/freehand-ui.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx` (new)
 - Plan file: `impl-plans/active/freehand-15b-ui-canvas-input.md` | `artifactRoots`: `target`, `tmp/cad3d`
 

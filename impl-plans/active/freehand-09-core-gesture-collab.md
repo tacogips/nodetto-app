@@ -1,6 +1,6 @@
 # freehand-09-core-gesture-collab — FreehandGesture Upgrade, FreehandEraserGesture, Core Re-Exports, and Collab Yjs Convergence
 
-- Wave: 2 (continuation s984; prior Wave 5) | `dependsOn`: `freehand-05-core-eraser` (accepted dependency `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, FH-D07, FH-D08)
+- Wave: 4 (continuation s985) | `dependsOn`: `freehand-05c-eraser-planner` (accepted dependency `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, FH-D07, FH-D08)
 - Owned source/tests: `packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`, `packages/core/src/freehand-gesture.test.ts`, `packages/collab/src/diff.test.ts`
 - Plan file: `impl-plans/active/freehand-09-core-gesture-collab.md` | `artifactRoots`: `target`, `tmp/cad3d`
 

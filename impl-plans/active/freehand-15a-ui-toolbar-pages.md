@@ -1,6 +1,6 @@
 # freehand-15a-ui-toolbar-pages — Universal Non-CAD Toolbar Freehand Entry, Preset Bar Mount, and New Freehand Page Action
 
-- Wave: 4 (continuation s984; prior Wave 7) | `dependsOn`: `freehand-12-ui-views-toolbar` (accepted dependency `freehand-08-ui-workspaces` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 1, 6.1 step 3, 6.3 steps 1 & 3, 9 Slice 6, FH-D04, FH-P01)
+- Wave: 2 (continuation s985; parallel with `freehand-05b-eraser-pressure` and `freehand-13-ui-inspector`) | `dependsOn`: `freehand-12-ui-views-toolbar` (sole writer of read dependencies `packages/ui-solid/src/freehand-state.ts` and `packages/ui-solid/src/FreehandToolbar.tsx`; accepted dependency `freehand-08-ui-workspaces` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 1, 6.1 step 3, 6.3 steps 1 & 3, 9 Slice 6, FH-D04, FH-P01)
 - Owned source/tests: `packages/ui-solid/src/Toolbar.tsx`, `packages/ui-solid/src/PageList.tsx`, `packages/ui-solid/src/interaction-creation.test.ts`, `packages/ui-solid/src/freehand-toolbar.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx` (new)
 - Plan file: `impl-plans/active/freehand-15a-ui-toolbar-pages.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
