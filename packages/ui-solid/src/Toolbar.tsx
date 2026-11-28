@@ -16,6 +16,8 @@ import {
   Show,
   Suspense,
 } from "solid-js";
+import { FreehandToolbar } from "./FreehandToolbar.tsx";
+import { freehandUiState } from "./freehand-state.ts";
 import { ImageImport } from "./ImageImport.tsx";
 import { createEditorSignals } from "./adapter.ts";
 import { clampToHost } from "./menu-geometry.ts";
@@ -29,7 +31,7 @@ import {
   prototypeViewState,
   PROTOTYPE_VIEW_SHORTCUT,
 } from "./shortcuts.ts";
-import { canUseTool, Tool, type ToolKind } from "./tools.ts";
+import { canUseTool, isFreehandTool, Tool, type ToolKind } from "./tools.ts";
 import "./Toolbar.css";
 import { WORKSPACES, workspaceById, type WorkspaceId } from "./workspaces.ts";
 import { isShapeEntryEnabled } from "./page-kind-ui.ts";
@@ -98,6 +100,17 @@ export const BPMN_TOOL_MENU: Readonly<{
     [Tool.BpmnGroup, "Group", "Group"],
   ]),
 };
+export const FREEHAND_TOOL_MENU = {
+  id: "freehand",
+  label: "Freehand",
+  tools: tools([
+    [Tool.Freehand, "Pen", "Pen (P)"],
+    [Tool.FreehandMarker, "Marker", "Marker (M)"],
+    [Tool.FreehandHighlighter, "Highlighter", "Highlighter (K)"],
+    [Tool.FreehandEraser, "Eraser", "Eraser (E)"],
+    [Tool.FreehandBox, "Freehand write", "Freehand write (S)"],
+  ]),
+} as const;
 export const TOOL_MENUS: readonly Readonly<{
   id: string;
   label: string;
@@ -497,6 +510,31 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
           </label>
         </Show>
         {props.toolsContent}
+        <Show when={shapeEntriesEnabled() && workspace().id !== "cad3d"}>
+          <div class="nodetto-toolbar-menu-wrap">
+            <button
+              type="button"
+              aria-label="Freehand tools"
+              aria-haspopup="menu"
+              aria-expanded={open() === "freehand"}
+              onClick={(event) => trigger("freehand", event.currentTarget)}
+              onKeyDown={(event) => triggerKey("freehand", event)}
+            >
+              Freehand
+            </button>
+            <Show when={open() === "freehand"}>
+              <div
+                class="nodetto-toolbar-menu"
+                role="menu"
+                aria-label="Freehand"
+                style={menuStyle()}
+                onKeyDown={menuKey}
+              >
+                {toolItems(FREEHAND_TOOL_MENU.tools)}
+              </div>
+            </Show>
+          </div>
+        </Show>
         <button
           type="button"
           class="nodetto-toolbar-icon"
@@ -570,6 +608,29 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
                   {uiBlocks()}
                 </section>
               </Show>
+              <Show when={shapeEntriesEnabled() && workspace().id !== "cad3d"}>
+                <section>
+                  <h2>Freehand</h2>
+                  {toolItems(FREEHAND_TOOL_MENU.tools)}
+                </section>
+              </Show>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={readOnly()}
+                onClick={() => {
+                  const count = props.editor.store
+                    .listPages()
+                    .filter((page) => page.kind === "freehand").length;
+                  props.editor.createPage({
+                    kind: "freehand",
+                    name: `Freehand ${count + 1}`,
+                  });
+                  setOpen(null);
+                }}
+              >
+                New freehand page
+              </button>
               <For each={ACTION_MENUS}>
                 {(menu) => (
                   <section>
@@ -604,6 +665,21 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
           </Show>
         </div>
       </div>
+      <Show
+        when={
+          shapeEntriesEnabled() &&
+          workspace().id !== "cad3d" &&
+          (workspace().id === "freehand" ||
+            isFreehandTool(props.tool) ||
+            freehandUiState(props.editor).activeSketchId() !== null)
+        }
+      >
+        <FreehandToolbar
+          editor={props.editor}
+          tool={props.tool}
+          onToolChange={props.onToolChange}
+        />
+      </Show>
       <div class="nodetto-toolbar-utilities">
         <div style={{ display: "contents" }} inert={preview()}>
           {props.utilitiesContent}

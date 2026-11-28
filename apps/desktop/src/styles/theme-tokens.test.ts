@@ -20,6 +20,7 @@ const DESKTOP_FILES = [
 ];
 const UI_SOLID_CHROME_FILES = [
   "Toolbar.css",
+  "FreehandToolbar.css",
   "Layers.css",
   "BpmnProblemsPanel.css",
   "BreadboardProblemsPanel.css",

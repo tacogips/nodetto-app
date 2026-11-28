@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { flattenStrokeWithPressure, splitRunByEraser } from "./eraser.ts";
+import { dashPolyline } from "../stroke-dash.ts";
+import {
+  flattenStrokeWithPressure,
+  phasePreservedDashOffset,
+  splitRunByEraser,
+} from "./eraser.ts";
 
 describe("flattenStrokeWithPressure", () => {
   test("interpolates pressure along a subdivided cubic", () => {
@@ -195,11 +200,612 @@ describe("splitRunByEraser survivor geometry", () => {
       { x: 10, y: 0 },
       { x: 10, y: 0 },
       2,
-      { strokeWidth: 4 },
+      { strokeWidth: 4, brush: "highlighter" },
     );
     expect(result.hit).toBe(true);
     expect(result.runs).toHaveLength(2);
     expect(result.runs[0]?.points.at(-1)?.pressure).toBeCloseTo(0.3);
     expect(result.runs[1]?.points[0]?.pressure).toBeCloseTo(0.7);
+  });
+});
+
+describe("cap-aware dashed splitting", () => {
+  const line = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+  ];
+  test("cuts only the painted portion and preserves phase", () => {
+    const style = {
+      strokeWidth: 4,
+      strokeCap: "butt" as const,
+      strokeDashArray: [10, 30],
+    };
+    expect(
+      splitRunByEraser(line, false, { x: 25, y: 0 }, { x: 25, y: 0 }, 2, style)
+        .hit,
+    ).toBe(false);
+    const result = splitRunByEraser(
+      line,
+      false,
+      { x: 5, y: 0 },
+      { x: 5, y: 0 },
+      2,
+      style,
+    );
+    expect(result.runs).toHaveLength(2);
+    expect(result.runs[0]?.points.at(-1)?.x).toBeCloseTo(3);
+    expect(result.runs[1]?.sStart).toBeCloseTo(7);
+    const tail = result.runs[1];
+    expect(
+      dashPolyline(
+        tail?.points ?? [],
+        [10, 30],
+        phasePreservedDashOffset(0, tail?.sStart ?? 0, 40),
+      ).map((span) => span.map((point) => Math.round(point.x * 1e8) / 1e8)),
+    ).toEqual([
+      [7, 10],
+      [40, 50],
+      [80, 90],
+    ]);
+    expect(
+      phasePreservedDashOffset(0, result.runs[1]?.sStart ?? 0, 40),
+    ).toBeCloseTo(7);
+  });
+  test("removes zero length dots for round and square but not butt", () => {
+    for (const cap of ["round", "square", "butt"] as const) {
+      const style = {
+        strokeWidth: 4,
+        strokeCap: cap,
+        strokeDashArray: [0, 20],
+      };
+      const result = splitRunByEraser(
+        line,
+        false,
+        { x: 40, y: 0 },
+        { x: 40, y: 0 },
+        0.25,
+        style,
+      );
+      expect(result.hit).toBe(cap !== "butt");
+      if (cap !== "butt") {
+        expect(result.runs).toHaveLength(2);
+        expect(result.runs[0]?.sStart).toBe(0);
+        expect(result.runs[0]?.points[0]?.x).toBe(0);
+        expect(result.runs[0]?.points.at(-1)?.x).toBeGreaterThan(20);
+        expect(result.runs[0]?.points.at(-1)?.x).toBeLessThan(40);
+        const run1 = result.runs[1];
+        expect(run1?.points[0]?.x).toBeGreaterThan(40);
+        expect(run1?.points[0]?.x).toBeLessThan(60);
+        expect(run1?.points.at(-1)?.x).toBe(100);
+        expect(run1?.sStart).toBeCloseTo(run1?.points[0]?.x ?? 0, 8);
+        const nextOffset = phasePreservedDashOffset(0, run1?.sStart ?? 0, 20);
+        expect(nextOffset).toBeGreaterThan(0);
+        expect((run1?.points[0]?.x ?? 0) + 20 - nextOffset).toBeCloseTo(60, 8);
+      } else {
+        expect(result.runs).toEqual([{ points: line, sStart: 0 }]);
+      }
+      const gap = splitRunByEraser(
+        line,
+        false,
+        { x: 30, y: 0 },
+        { x: 30, y: 0 },
+        0.25,
+        style,
+      );
+      expect(gap.hit).toBe(false);
+      expect(gap.runs).toEqual([{ points: line, sStart: 0 }]);
+    }
+  });
+  test("bounds dense tangency checks", () => {
+    for (const cap of ["round", "square", "butt"] as const) {
+      const stats = { dashChecks: 0 };
+      splitRunByEraser(
+        line,
+        false,
+        { x: 50, y: 3 },
+        { x: 50, y: 3 },
+        1,
+        {
+          strokeWidth: 4,
+          strokeCap: cap,
+          strokeDashArray: [0.000001, 0.000001],
+        },
+        stats,
+      );
+      expect(stats.dashChecks).toBeLessThanOrEqual(66);
+    }
+  });
+  test("hits oblique square corner and rejects beyond butt endpoints", () => {
+    const oblique = [
+      { x: 0, y: 0 },
+      { x: 100, y: 100 },
+    ];
+    const square = { strokeWidth: 4, strokeCap: "square" as const };
+    const probe = { x: 0, y: -2.6 };
+    const hit = splitRunByEraser(oblique, false, probe, probe, 0.1, square);
+    expect(hit.hit).toBe(true);
+    expect(hit.runs).toHaveLength(1);
+    expect(hit.runs[0]?.points[0]?.x).toBeGreaterThan(0);
+    expect(hit.runs[0]?.sStart).toBeGreaterThan(0);
+    const outside = { x: 0, y: -3.1 };
+    const miss = splitRunByEraser(
+      oblique,
+      false,
+      outside,
+      outside,
+      0.1,
+      square,
+    );
+    expect(miss.hit).toBe(false);
+    expect(miss.runs).toEqual([{ points: oblique, sStart: 0 }]);
+    const points = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 20, y: 0 },
+    ];
+    const butt = { strokeWidth: 4, strokeCap: "butt" as const };
+    for (const p of [
+      { x: -2, y: 0 },
+      { x: 22, y: 0 },
+    ]) {
+      const result = splitRunByEraser(points, false, p, p, 1, butt);
+      expect(result.hit).toBe(false);
+      expect(result.runs).toEqual([{ points, sStart: 0 }]);
+    }
+  });
+  test("cuts a butt corner and interior joint on a polyline", () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+    ];
+    const style = { strokeWidth: 4, strokeCap: "butt" as const };
+    const corner = { x: -0.5, y: -2.5 };
+    const cornerResult = splitRunByEraser(
+      points,
+      false,
+      corner,
+      corner,
+      0.8,
+      style,
+    );
+    expect(cornerResult.hit).toBe(true);
+    expect(cornerResult.runs).toHaveLength(1);
+    expect(cornerResult.runs[0]?.points[0]?.x).toBeCloseTo(
+      Math.sqrt(0.39) - 0.5,
+      8,
+    );
+    expect(cornerResult.runs[0]?.sStart).toBeCloseTo(Math.sqrt(0.39) - 0.5, 8);
+    expect(cornerResult.runs[0]?.points.at(-1)).toEqual({ x: 10, y: 10 });
+    const joint = { x: 11, y: -1 };
+    const jointResult = splitRunByEraser(
+      points,
+      false,
+      joint,
+      joint,
+      0.1,
+      style,
+    );
+    expect(jointResult.hit).toBe(true);
+    expect(jointResult.runs).toHaveLength(2);
+    expect(jointResult.runs[0]?.points.at(-1)?.x).toBeCloseTo(
+      11 - Math.sqrt(3.41),
+      8,
+    );
+    expect(jointResult.runs[1]?.points[0]?.x).toBe(10);
+    expect(jointResult.runs[1]?.points[0]?.y).toBeCloseTo(
+      Math.sqrt(3.41) - 1,
+      8,
+    );
+    expect(jointResult.runs[1]?.sStart).toBeCloseTo(9 + Math.sqrt(3.41), 8);
+  });
+  test("trims a square cap when only its extension is hit", () => {
+    const probe = { x: -1.8, y: 0 };
+    const result = splitRunByEraser(line, false, probe, probe, 0.1, {
+      strokeWidth: 4,
+      strokeCap: "square",
+    });
+    expect(result.hit).toBe(true);
+    expect(result.runs[0]?.points[0]?.x).toBeGreaterThan(0);
+  });
+  test("does not wrap a closed dashed seam", () => {
+    const result = splitRunByEraser(
+      [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 20 },
+        { x: 0, y: 20 },
+      ],
+      true,
+      { x: 5, y: 0 },
+      { x: 5, y: 0 },
+      1,
+      { strokeWidth: 2, strokeCap: "butt", strokeDashArray: [10, 17] },
+    );
+    expect(result.runs).toHaveLength(2);
+    expect(result.runs[0]?.sStart).toBe(0);
+    expect(result.runs[0]?.points.at(-1)?.x).toBeCloseTo(4, 8);
+    expect(result.runs[1]?.points[0]?.x).toBeCloseTo(6, 8);
+    expect(result.runs[1]?.sStart).toBeCloseTo(6, 8);
+    expect(
+      phasePreservedDashOffset(0, result.runs[1]?.sStart ?? 0, 27),
+    ).toBeCloseTo(6, 8);
+  });
+});
+
+describe("adversarial cap and seam regressions", () => {
+  test("open butt joints retain flush ends and exact strip cuts", () => {
+    const style = { strokeWidth: 4, strokeCap: "butt" as const };
+    for (const [points, x] of [
+      [
+        [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 20, y: 0 },
+        ],
+        -1.5,
+      ],
+      [
+        [
+          { x: 0, y: 0 },
+          { x: 0, y: 0 },
+          { x: 20, y: 0 },
+        ],
+        -2,
+      ],
+    ] as const) {
+      const probe = { x, y: 0 };
+      const miss = splitRunByEraser(points, false, probe, probe, 1, style);
+      expect(miss.hit).toBe(false);
+      expect(miss.runs).toEqual([{ points, sStart: 0 }]);
+    }
+    const points = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 20, y: 0 },
+    ];
+    const result = splitRunByEraser(
+      points,
+      false,
+      { x: 10, y: 0 },
+      { x: 10, y: 0 },
+      1,
+      style,
+    );
+    expect(result.runs).toHaveLength(2);
+    expect(result.runs[0]?.points.at(-1)?.x).toBeCloseTo(9);
+    expect(result.runs[1]?.points[0]?.x).toBeCloseTo(11);
+    const bent = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+    ];
+    const thick = splitRunByEraser(
+      bent,
+      false,
+      { x: 5, y: 0 },
+      { x: 5, y: 0 },
+      1,
+      { ...style, strokeWidth: 10 },
+    );
+    expect(thick.runs[0]?.points.at(-1)?.x).toBeCloseTo(4);
+    expect(thick.runs[1]?.points[0]?.x).toBeCloseTo(6);
+  });
+  test("trims square caps on dashed and solid boundary hits", () => {
+    const line = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+    ];
+    const dashed = {
+      strokeWidth: 4,
+      strokeCap: "square" as const,
+      strokeDashArray: [10, 30],
+    };
+    const left = { x: -1.8, y: 0 };
+    expect(
+      splitRunByEraser(line, false, left, left, 0.1, dashed).runs[0]?.points[0]
+        ?.x,
+    ).toBeGreaterThan(0);
+    const oblique = [
+      { x: 0, y: 0 },
+      { x: 100, y: 100 },
+    ];
+    const corner = { x: 0, y: -2.6 };
+    expect(
+      splitRunByEraser(oblique, false, corner, corner, 0.1, dashed).runs[0]
+        ?.points[0]?.x,
+    ).toBeGreaterThan(0);
+    const right = { x: 11, y: 0 };
+    expect(
+      splitRunByEraser(line, false, right, right, 1, dashed).runs[0]?.points.at(
+        -1,
+      )?.x,
+    ).toBeCloseTo(8);
+    const tangent = { x: -1, y: 0 };
+    expect(
+      splitRunByEraser(line, false, tangent, tangent, 1, {
+        strokeWidth: 4,
+        strokeCap: "square",
+      }).runs[0]?.points[0]?.x,
+    ).toBeCloseTo(2);
+  });
+  test("wraps a phase-aligned closed dashed seam", () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+      { x: 20, y: 20 },
+      { x: 0, y: 20 },
+    ];
+    const p = { x: 5, y: 0 };
+    const result = splitRunByEraser(points, true, p, p, 1, {
+      strokeWidth: 2,
+      strokeCap: "butt",
+      dash: "dashed",
+    });
+    expect(result.runs).toHaveLength(1);
+    expect(result.runs[0]?.sStart).toBeCloseTo(6);
+    expect(
+      phasePreservedDashOffset(0, result.runs[0]?.sStart ?? 0, 10),
+    ).toBeCloseTo(6);
+  });
+});
+
+describe("pressure outline erasing", () => {
+  const taper = [
+    { x: 0, y: 0, pressure: 0 },
+    { x: 10, y: 0, pressure: 1 },
+  ];
+  for (const brush of ["pen", undefined] as const) {
+    test(`uses tapered outline for ${brush ?? "legacy"}`, () => {
+      const style = { strokeWidth: 10, brush };
+      const hit = splitRunByEraser(
+        taper,
+        false,
+        { x: 5, y: 6.1 },
+        { x: 5, y: 6.1 },
+        1,
+        style,
+      );
+      expect(hit.hit).toBe(true);
+      expect(hit.runs[0]?.points.at(-1)?.x).toBeCloseTo(5.1367, 2);
+      expect(hit.runs[1]?.points[0]?.x).toBeCloseTo(5.9364, 2);
+      const miss = splitRunByEraser(
+        taper,
+        false,
+        { x: 5, y: 6.4 },
+        { x: 5, y: 6.4 },
+        1,
+        style,
+      );
+      expect(miss.hit).toBe(false);
+      expect(miss.runs[0]?.points).toBe(taper);
+    });
+    test(`interpolates variable-width cut pressure for ${brush ?? "legacy"}`, () => {
+      const result = splitRunByEraser(
+        [
+          { x: 0, y: 0, pressure: 0 },
+          { x: 20, y: 0, pressure: 1 },
+        ],
+        false,
+        { x: 10, y: 0 },
+        { x: 10, y: 0 },
+        2,
+        { strokeWidth: 4, brush },
+      );
+      expect(result.runs[0]?.points.at(-1)?.pressure).toBeCloseTo(0.4);
+      expect(result.runs[1]?.points[0]?.pressure).toBeCloseTo(0.6);
+    });
+  }
+  test("uses smoothed joint and marker width", () => {
+    const joint = [
+      { x: 0, y: 0, pressure: 0 },
+      { x: 20, y: 0, pressure: 1 },
+      { x: 20, y: 20, pressure: 0 },
+    ];
+    const hit = (p: { x: number; y: number }) =>
+      splitRunByEraser(joint, false, p, p, 1, { strokeWidth: 10, brush: "pen" })
+        .hit;
+    expect(hit({ x: 20, y: -7 })).toBe(false);
+    expect(hit({ x: 23.5355, y: -3.5355 })).toBe(true);
+    const p = { x: 9, y: 7 };
+    expect(
+      splitRunByEraser(taper, false, p, p, 0.1, {
+        strokeWidth: 10,
+        brush: "marker",
+      }).hit,
+    ).toBe(false);
+    expect(
+      splitRunByEraser(taper, false, p, p, 0.1, {
+        strokeWidth: 10,
+        brush: "pen",
+      }).hit,
+    ).toBe(true);
+    const inside = { x: 9, y: 5.5 };
+    expect(
+      splitRunByEraser(taper, false, inside, inside, 0.1, {
+        strokeWidth: 10,
+        brush: "marker",
+      }).hit,
+    ).toBe(true);
+  });
+  test("respects the even-odd hole in a closed figure eight", () => {
+    const points = [
+      { x: 0, y: 0, pressure: 0.5 },
+      { x: 100, y: 100, pressure: 0.5 },
+      { x: 0, y: 100, pressure: 0.5 },
+      { x: 100, y: 0, pressure: 0.5 },
+    ];
+    const result = (p: { x: number; y: number }) =>
+      splitRunByEraser(points, true, p, p, 1, {
+        strokeWidth: 20,
+        brush: "pen",
+      });
+    expect(result({ x: 50, y: 50 }).hit).toBe(false);
+    expect(result({ x: 50, y: 50 }).runs[0]?.points).toBe(points);
+    expect(
+      splitRunByEraser(points, true, { x: 49, y: 50 }, { x: 51, y: 50 }, 0.1, {
+        strokeWidth: 20,
+        brush: "pen",
+      }).hit,
+    ).toBe(false);
+    expect(result({ x: 25, y: 25 }).hit).toBe(true);
+    expect(result({ x: 60, y: 50 }).hit).toBe(true);
+  });
+  test("uses the pressure radius for a single sample", () => {
+    const p = { x: 9.5, y: 0 };
+    expect(
+      splitRunByEraser([{ x: 0, y: 0, pressure: 1 }], false, p, p, 1, {
+        strokeWidth: 10,
+      }).hit,
+    ).toBe(true);
+  });
+  test("wraps a closed pressure survivor and detects swept crossings", () => {
+    const points = [
+      { x: 0, y: 0, pressure: 0.5 },
+      { x: 20, y: 0, pressure: 0.5 },
+      { x: 20, y: 20, pressure: 0.5 },
+      { x: 0, y: 20, pressure: 0.5 },
+    ];
+    const result = splitRunByEraser(
+      points,
+      true,
+      { x: 10, y: -5 },
+      { x: 10, y: 5 },
+      0.5,
+      { strokeWidth: 2, brush: "pen" },
+    );
+    expect(result.hit).toBe(true);
+    expect(result.runs).toHaveLength(1);
+    expect(result.runs[0]?.points).toContainEqual({
+      x: 0,
+      y: 0,
+      pressure: 0.5,
+    });
+  });
+  test("keeps dashed pressure strokes on the uniform path", () => {
+    const p = { x: 5, y: 6.1 };
+    expect(
+      splitRunByEraser(taper, false, p, p, 1, {
+        strokeWidth: 10,
+        brush: "pen",
+        strokeDashArray: [10, 30],
+      }).hit,
+    ).toBe(false);
+  });
+  test("erases through multi-segment pressure strokes without islands", () => {
+    const points = [0, 10, 20, 30].map((x) => ({ x, y: 0, pressure: 0.5 }));
+    const style = { strokeWidth: 20, brush: "pen" as const };
+    const full = splitRunByEraser(
+      points,
+      false,
+      { x: -15, y: 0 },
+      { x: 45, y: 0 },
+      1,
+      style,
+    );
+    expect(full.hit).toBe(true);
+    expect(full.runs).toHaveLength(0);
+    const partial = splitRunByEraser(
+      points,
+      false,
+      { x: 5, y: 0 },
+      { x: 45, y: 0 },
+      1,
+      style,
+    );
+    expect(partial.runs).toHaveLength(1);
+    expect(partial.runs[0]?.points[0]?.x).toBe(0);
+    expect(partial.runs[0]?.points.at(-1)?.x).toBeCloseTo(4);
+    const dense = Array.from({ length: 10 }, (_, i) => ({
+      x: i * 5,
+      y: 0,
+      pressure: 0.5,
+    }));
+    const diagonal = splitRunByEraser(
+      dense,
+      false,
+      { x: 0, y: -15 },
+      { x: 45, y: 15 },
+      1,
+      style,
+    );
+    expect(diagonal.runs).toHaveLength(2);
+    expect(diagonal.runs[0]?.points.at(-1)?.x).toBeLessThan(10);
+    expect(diagonal.runs[1]?.points[0]?.x).toBeGreaterThan(35);
+  });
+  test("extends a stationary cut across a pressure joint", () => {
+    const points = [0, 10, 20].map((x) => ({ x, y: 0, pressure: 0.5 }));
+    const p = { x: 9.5, y: 0 };
+    const result = splitRunByEraser(points, false, p, p, 2, {
+      strokeWidth: 20,
+      brush: "pen",
+    });
+    expect(result.runs).toHaveLength(2);
+    expect(result.runs[0]?.points.at(-1)?.x).toBeCloseTo(7.5);
+    expect(result.runs[1]?.points[0]?.x).toBeCloseTo(11.5);
+  });
+  test("hits open diameter seams in all orientations and tapered cap corners", () => {
+    const p = { x: 0, y: 0 };
+    const point = (x: number, y: number) => ({ x, y, pressure: 0.5 });
+    for (const points of [
+      [point(0, 0), point(40, 0)],
+      [point(40, 0), point(0, 0)],
+      [point(0, 0), point(0, 40)],
+      [point(0, 0), point(40, 40)],
+    ]) {
+      expect(
+        splitRunByEraser(points, false, p, p, 5, {
+          strokeWidth: 20,
+          brush: "pen",
+        }).hit,
+      ).toBe(true);
+    }
+    const start = splitRunByEraser(
+      [point(0, 0), point(40, 0)],
+      false,
+      p,
+      p,
+      5,
+      { strokeWidth: 20, brush: "pen" },
+    );
+    expect(start.runs[0]?.points[0]?.x).toBeCloseTo(5);
+    expect(start.runs[0]?.sStart).toBeCloseTo(5);
+    const corner = { x: 0, y: -9.5 };
+    const leftward = [
+      { x: 10, y: 0, pressure: 0 },
+      { x: 0, y: 0, pressure: 1 },
+    ];
+    expect(
+      splitRunByEraser(leftward, false, corner, corner, 1, {
+        strokeWidth: 10,
+        brush: "pen",
+      }).hit,
+    ).toBe(true);
+    const miss = { x: 5, y: 6.4 };
+    expect(
+      splitRunByEraser(leftward, false, miss, miss, 1, {
+        strokeWidth: 10,
+        brush: "pen",
+      }).hit,
+    ).toBe(false);
+  });
+  test("keeps a leading stub after a preceding segment is fully erased", () => {
+    const points = [
+      { x: 0, y: 0, pressure: 0.5 },
+      { x: 5, y: 0, pressure: 0.5 },
+      { x: 5, y: 40, pressure: 0.5 },
+    ];
+    const result = splitRunByEraser(
+      points,
+      false,
+      { x: -2, y: 4 },
+      { x: -7, y: 25 },
+      2.2,
+      { strokeWidth: 20, brush: "pen" },
+    );
+    expect(result.runs).toHaveLength(2);
+    expect(result.runs[0]?.points[0]).toEqual({ x: 5, y: 0, pressure: 0.5 });
+    expect(result.runs[0]?.sStart).toBe(5);
+    expect(result.runs[0]?.points.at(-1)?.y).toBeGreaterThan(0);
   });
 });

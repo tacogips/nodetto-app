@@ -54,4 +54,6 @@ Non-goals: do not duplicate `StyleSection` controls (background, border, corner 
 
 ## Progress
 
-Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+2026-11-29: Implemented inspector dispatch, sketch editing, capacity notices, draw-inside toggle, action feedback, brush selection, and pack/flatten preflight. Browser DOM coverage and focused Biome/Bun gate added. Clear and explode now preflight locked, missing, unsupported-page, empty, connected-reference, and locked-container conditions with explicit reasons; read-only and locked editing controls are covered by DOM assertions. Formal review and integration remain downstream. Fresh-read intent and hashes are recorded under `tmp/freehand-s985/freehand-13-ui-inspector/`.
+
+Continuation: focused Biome and Bun gate passed (exit 0, 1 test, 0 failures); log `tmp/freehand-s985/freehand-13-ui-inspector/continuation-attempt-3.log`. Workspace-wide typecheck is reserved for integration.

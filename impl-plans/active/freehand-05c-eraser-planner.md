@@ -62,4 +62,4 @@ Non-goals: do NOT edit `packages/core/src/freehand-gesture.ts` or `packages/core
 
 ## Progress
 
-Pending. Record date, fresh-read `git hash-object` before/after each owned file, verification command, exit status, and pass/fail counts.
+2026-11-29: Dependency admission and design alignment checked; the planner and its acceptance regressions remain pending. Baseline `bunx biome check packages/core/src/freehand/eraser.ts packages/core/src/freehand/eraser.test.ts` exited 0; `bun test packages/core/src/freehand/eraser.test.ts` exited 0 with 34 passed and 0 failed. Logs: `tmp/freehand-s985/freehand-05c-eraser-planner/baseline-biome.log` and `baseline-test.log`. Plan fresh-read hash before this update: `0c8a23e6e83b68182f4970f32390d197ef3657be`.

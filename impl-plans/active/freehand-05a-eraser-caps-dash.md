@@ -59,4 +59,8 @@ Non-goals: do NOT implement variable-width pressure outlines or even-odd hole ga
 
 ## Progress
 
-Pending. Record date, fresh-read `git hash-object` before/after each owned file, verification command, exit status, and pass/fail counts.
+2026-11-28: Implemented cap-aware strip coverage, bounded modular dash splitting, zero-length dash dots, phase metadata, and non-wrapping dashed seams. Fresh-read hashes before changes: eraser.ts `c8b75d03657e00528cf59d1dfb317d8adaa32c9b`, eraser.test.ts `64d5a616a4255266059a7e7146022bed2d211289`, plan `6de227f07c86a1dd781c8180e3552b018d2ffba5`. Per-edit snapshots and intentions are recorded under `tmp/freehand-s985/freehand-05a-eraser-caps-dash/`. Focused Biome and Bun gate passed: 18 tests, 0 failures. Formal integrity, adversarial, and integration review remain downstream.
+
+2026-11-29: Addressed TI-05A-01 and TI-05A-02 with explicit dot survivor and phase, cap boundary, joint, and dashed seam assertions. Current eraser.ts hash `85d630363733d25131c34b585583eb75906f8e17`; eraser.test.ts hash `f1b812f81b86fab78fd288bb15d185e0c59a7e08`. Focused Biome and Bun gate passed: 18 tests, 0 failures, 112 assertions. Independent review remains pending.
+
+2026-11-29: Addressed ADV-05A-01, ADV-05A-02, and ADV-05A-03 with exterior-joint gating, square cap trimming, and phase-aligned dashed seam wrapping. Current eraser.ts hash `014847eda5b0ec29b32a4e11861620097627a7a6`; eraser.test.ts hash `10f3ac0f6daeb6b78d8dac0b4e8f5d04b9ccee4b`. Focused Biome and Bun gate passed: 21 tests, 0 failures, 128 assertions. Independent re-review remains pending.

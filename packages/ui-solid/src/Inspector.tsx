@@ -85,6 +85,7 @@ import { ColorBindingsSection } from "./inspector/ColorBindingsSection.tsx";
 import { NumberBindingsSection } from "./inspector/NumberBindingsSection.tsx";
 import { TextStyleBindingsSection } from "./inspector/TextStyleBindingsSection.tsx";
 import { IconSection } from "./inspector/IconSection.tsx";
+import { SketchSection } from "./inspector/SketchSection.tsx";
 import { StrokeSection } from "./inspector/StrokeSection.tsx";
 import { PathSection } from "./inspector/PathSection.tsx";
 import { Field, Section, TextInput } from "./inspector/controls.tsx";
@@ -232,6 +233,7 @@ export function Inspector(props: InspectorProps): JSX.Element {
       "edge.generic": "Connector",
       "image.raster": "Image",
       "draw.freehand": "Stroke",
+      "draw.sketch": "Freehand write",
       "draw.path": "Path",
       "text.note": "Text",
       frame: "Frame",
@@ -263,6 +265,9 @@ export function Inspector(props: InspectorProps): JSX.Element {
     <Show when={single()}>
       {(element) => (
         <Switch>
+          <Match when={element().type === "draw.sketch"}>
+            <SketchSection editor={props.editor} element={element()} />
+          </Match>
           <Match when={element().type === "draw.freehand"}>
             <StrokeSection editor={props.editor} element={element()} />
           </Match>

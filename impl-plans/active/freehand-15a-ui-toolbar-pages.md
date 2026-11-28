@@ -53,4 +53,4 @@ Non-goals: do not edit `Canvas.tsx`, `FreehandInput.tsx`, `pointer.ts`, or `keyb
 
 ## Progress
 
-Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+2026-11-29: Implemented universal freehand menu, contextual preset bar, freehand page actions, and gesture classifications including existing CAD measure. Added browser-DOM subprocess coverage. Focused Biome and five test files: 204 passed, 0 failed; see `tmp/freehand-s985/freehand-15a-ui-toolbar-pages/final-gate.log`. Formal review and integration remain downstream. Per-edit intentions and source hashes are recorded in the plan evidence directory.

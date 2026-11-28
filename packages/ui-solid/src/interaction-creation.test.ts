@@ -185,7 +185,9 @@ describe("creationFor", () => {
   });
 
   test("every tool is either a gesture or a creation", () => {
+    expect(creationFor(Tool.FreehandBox)).toEqual({ type: "draw.sketch" });
     const gestures = new Set([
+      Tool.CadMeasure,
       "select",
       "hand",
       "comment",
@@ -193,6 +195,9 @@ describe("creationFor", () => {
       Tool.ScreenTransition,
       Tool.PrototypeBack,
       "draw.freehand",
+      Tool.FreehandMarker,
+      Tool.FreehandHighlighter,
+      Tool.FreehandEraser,
       "edit.points",
       "edit.paint",
       "edit.stroke-paint",

@@ -1,0 +1,16 @@
+.nodetto-freehand-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  color: var(--nodetto-ink);
+  background: var(--nodetto-surface);
+  border: 1px solid var(--nodetto-line);
+}
+.nodetto-freehand-toolbar input[type="number"] {
+  width: 4em;
+}
+.nodetto-freehand-toolbar button[aria-pressed="true"] {
+  outline: 2px solid var(--app-focus-ring);
+}

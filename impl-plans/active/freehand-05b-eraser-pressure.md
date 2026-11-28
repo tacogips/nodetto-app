@@ -53,4 +53,12 @@ Non-goals: do NOT implement `planEraseSegment` (owned by Wave 3 `freehand-05c-er
 
 ## Progress
 
-Pending. Record date, fresh-read `git hash-object` before/after each owned file, verification command, exit status, and pass/fail counts.
+2026-11-29: Reconciled the existing uniform pressure interpolation test with `brush: "highlighter"` (test blob before `10f3ac0f6daeb6b78d8dac0b4e8f5d04b9ccee4b`, after `843506932fe0921e1edc39a5074a356089390b3f`). Pressure-outline dispatch, even-odd gating, splitting and their regression tests remain pending. This plan is not complete.
+
+Focused Biome and Bun gate exited 0 with 21 tests passed and 0 failed; `tmp/freehand-s985/freehand-05b-eraser-pressure/partial-gate-20261129.log`. This does not verify the pending acceptance cases.
+
+2026-11-29 continuation: Implemented renderer-aligned pressure dispatch, even-odd painted-region gating, exterior half-cap and ribbon coverage, pressure-preserving splitting, and closed seam wrapping. Added tapered pen/legacy, joint, marker, figure-eight, interpolation, single-sample, swept-crossing, seam, and dashed-dispatch regressions. The earlier pending status is superseded. Source blobs: `eraser.ts` before `014847eda5b0ec29b32a4e11861620097627a7a6`, after `00cfbdfc120753a4adcf9529c2866ae5357803b8`; `eraser.test.ts` before continuation `843506932fe0921e1edc39a5074a356089390b3f`, after `c237c1e88c18222dfe12d67592422c16b08a8d63`. Focused Biome and Bun verification exited 0: 30 passed, 0 failed; log `tmp/freehand-s985/freehand-05b-eraser-pressure/gate-final.log`. Formal review and integration are downstream.
+
+Focused TypeScript compiler API check of `eraser.ts` with `noUncheckedIndexedAccess` exited 0; log `tmp/freehand-s985/freehand-05b-eraser-pressure/typecheck-focused.log`. Workspace typecheck remains an integration gate.
+
+2026-11-29 review revision: Addressed FH-05B-SWEPT-CROSSING-SKIP, FH-05B-ENDPOINT-DIAMETER-MISS, and FH-05B-DROPPED-STUB-AFTER-FULL-SEG-ERASE. Swept parity uses a fixed eight-pass radix ordering to retain O(N) work; painted endpoint proximity extends cuts across joints, diameter seams retain even-odd parity, and surviving stubs are seeded. Added explicit review reproductions and hole controls. Source blobs before/after: `eraser.ts` `00cfbdfc120753a4adcf9529c2866ae5357803b8` / `76eea6df1c1478c9395e15056549a88bd741745d`; `eraser.test.ts` `c237c1e88c18222dfe12d67592422c16b08a8d63` / `58aaa5e5b677673a6e2492e88d5574df0396e9ea`. Focused Biome and Bun gate exited 0 (34 passed, 0 failed), log `tmp/freehand-s985/freehand-05b-eraser-pressure/review-gate-1.log`; focused strict indexed-access check exited 0 with 0 diagnostics, log `tmp/freehand-s985/freehand-05b-eraser-pressure/review-typecheck.log`. Independent re-review remains pending.

@@ -1,3 +1,8 @@
+import {
+  canConvertFreehandToSketch,
+  convertFreehandToSketch,
+} from "../../../core/src/freehand/actions.ts";
+import { createEditorSignals } from "../adapter.ts";
 import { Switch } from "../Switch.tsx";
 import {
   type Editor,
@@ -8,14 +13,20 @@ import {
   strokeWorldPoints as strokePagePoints,
   splitStrokeSegment,
 } from "@nodetto/core";
-import type { Element, FreehandPoint, FreehandSemantic } from "@nodetto/ir";
+import type {
+  Element,
+  FreehandPoint,
+  FreehandSemantic,
+  FreehandBrush,
+} from "@nodetto/ir";
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
-import { Field, NumberInput, Section } from "./controls.tsx";
+import { Field, NumberInput, Section, SelectInput } from "./controls.tsx";
 
 export function StrokeSection(props: {
   editor: Editor;
   element: Element;
 }): JSX.Element {
+  const signals = createEditorSignals(props.editor);
   const [chosen, setChosen] = createSignal(0);
   const points = createMemo(() => strokePagePoints(props.element));
   const index = createMemo(() =>
@@ -36,164 +47,234 @@ export function StrokeSection(props: {
           : point,
       ),
     );
+  const disabled = () => {
+    signals.rev();
+    return (
+      props.editor.readOnly ||
+      !!props.editor.createShapeContext().isLocked?.(props.element.id)
+    );
+  };
+  const pack = () =>
+    canConvertFreehandToSketch(props.editor, [props.element.id]);
+  const [notice, setNotice] = createSignal("");
   return (
     <Section
       title="Stroke anchors"
       help="Anchor and handle coordinates are page pixels, including layer rotation. Fit frame changes only the selection frame; auto-layout parents may reflow."
     >
-      <button
-        type="button"
-        disabled={props.element.visual.strokeBounds === "curve"}
-        onClick={() => props.editor.apply(planFitStrokeBounds(props.element))}
+      <fieldset
+        disabled={disabled()}
+        style={{ border: "none", padding: 0, margin: 0, "min-width": 0 }}
       >
-        {props.element.visual.strokeBounds === "curve"
-          ? "Frame fitted to curve"
-          : "Fit frame to curve"}
-      </button>
-      <label>
-        <Switch
-          checked={(props.element.semantic as FreehandSemantic).closed === true}
-          onChange={(event) =>
-            props.editor.apply(
-              planStrokeClosed(props.element, event.currentTarget.checked),
-            )
-          }
-        />
-        Closed path
-      </label>
-      <div>
-        <Show when={point()}>
-          <For each={["controlIn", "controlOut"] as const}>
-            {(control) => (
-              <>
-                <label>
-                  <Switch
-                    checked={Boolean(point()?.[control])}
-                    onChange={(event) =>
-                      write(
-                        points().map((point, at) => {
-                          if (at !== index()) return point;
-                          const next = { ...point };
-                          if (event.currentTarget.checked)
-                            next[control] = {
-                              x: point.x + (control === "controlIn" ? -20 : 20),
-                              y: point.y,
-                            };
-                          else delete next[control];
-                          return next;
-                        }),
-                      )
-                    }
-                  />
-                  {control === "controlIn"
-                    ? "Incoming Bézier handle"
-                    : "Outgoing Bézier handle"}
-                </label>
-                <Show when={point()?.[control]}>
-                  {(handle) => (
-                    <>
-                      <Field label="Handle X">
-                        <NumberInput
-                          label={`${control} X`}
-                          value={handle().x}
-                          onCommit={(x) =>
-                            write(
-                              points().map((point, at) =>
-                                at === index()
-                                  ? { ...point, [control]: { ...handle(), x } }
-                                  : point,
-                              ),
-                            )
-                          }
-                        />
-                      </Field>
-                      <Field label="Handle Y">
-                        <NumberInput
-                          label={`${control} Y`}
-                          value={handle().y}
-                          onCommit={(y) =>
-                            write(
-                              points().map((point, at) =>
-                                at === index()
-                                  ? { ...point, [control]: { ...handle(), y } }
-                                  : point,
-                              ),
-                            )
-                          }
-                        />
-                      </Field>
-                    </>
-                  )}
-                </Show>
-              </>
-            )}
-          </For>
-          <Field label="Point">
-            <NumberInput
-              label="Point number"
-              min={1}
-              value={index() + 1}
-              onCommit={(value) =>
-                setChosen(
-                  Math.max(
-                    0,
-                    Math.min(points().length - 1, Math.round(value) - 1),
-                  ),
-                )
-              }
-            />
-          </Field>
-          <Field label="Point X">
-            <NumberInput
-              label="Point X"
-              value={point()?.x ?? 0}
-              onCommit={(x) => move({ x })}
-            />
-          </Field>
-          <Field label="Point Y">
-            <NumberInput
-              label="Point Y"
-              value={point()?.y ?? 0}
-              onCommit={(y) => move({ y })}
-            />
-          </Field>
-          <button
-            type="button"
-            disabled={points().length >= 20000}
-            onClick={() => {
-              const split = splitStrokeSegment(
-                points(),
-                index(),
-                (props.element.semantic as FreehandSemantic).closed === true,
-              );
-              if (split) {
-                write(split);
-                setChosen(index() + 1);
-                return;
-              }
-              const next = [...points()];
-              const a = next[index()];
-              if (!a) return;
-              next.splice(index() + 1, 0, {
-                ...(a.pressure === undefined ? {} : { pressure: a.pressure }),
-                x: a.x + 10,
-                y: a.y,
-              });
-              write(next);
-              setChosen(index() + 1);
+        <Field label="Brush preset">
+          <SelectInput
+            disabled={disabled()}
+            label="Brush preset"
+            value={(props.element.semantic as FreehandSemantic).brush ?? "pen"}
+            options={[
+              { value: "pen", label: "Pen" },
+              { value: "marker", label: "Marker" },
+              { value: "highlighter", label: "Highlighter" },
+            ]}
+            onCommit={(brush) => {
+              if (!disabled())
+                props.editor.apply([
+                  {
+                    type: "updateSemantic",
+                    id: props.element.id,
+                    semantic: {
+                      ...(props.element.semantic as FreehandSemantic),
+                      brush: brush as FreehandBrush,
+                    },
+                  },
+                ]);
             }}
-          >
-            Insert point after
-          </button>
-          <button
-            type="button"
-            disabled={points().length <= 2}
-            onClick={() => write(points().filter((_, at) => at !== index()))}
-          >
-            Remove point
-          </button>
+          />
+        </Field>
+        <button
+          type="button"
+          disabled={disabled() || !pack().ok}
+          title={(() => {
+            const result = pack();
+            return result.ok ? "" : `${result.code}: ${result.message}`;
+          })()}
+          onClick={() => {
+            if (disabled()) return;
+            const result = convertFreehandToSketch(props.editor, [
+              props.element.id,
+            ]);
+            setNotice(result.ok ? "" : `${result.code}: ${result.message}`);
+          }}
+        >
+          Pack into Freehand write box
+        </button>
+        <Show when={notice()}>
+          <p role="status">{notice()}</p>
         </Show>
-      </div>
+        <button
+          type="button"
+          disabled={props.element.visual.strokeBounds === "curve"}
+          onClick={() => props.editor.apply(planFitStrokeBounds(props.element))}
+        >
+          {props.element.visual.strokeBounds === "curve"
+            ? "Frame fitted to curve"
+            : "Fit frame to curve"}
+        </button>
+        <label>
+          <Switch
+            checked={
+              (props.element.semantic as FreehandSemantic).closed === true
+            }
+            onChange={(event) =>
+              props.editor.apply(
+                planStrokeClosed(props.element, event.currentTarget.checked),
+              )
+            }
+          />
+          Closed path
+        </label>
+        <div>
+          <Show when={point()}>
+            <For each={["controlIn", "controlOut"] as const}>
+              {(control) => (
+                <>
+                  <label>
+                    <Switch
+                      checked={Boolean(point()?.[control])}
+                      onChange={(event) =>
+                        write(
+                          points().map((point, at) => {
+                            if (at !== index()) return point;
+                            const next = { ...point };
+                            if (event.currentTarget.checked)
+                              next[control] = {
+                                x:
+                                  point.x +
+                                  (control === "controlIn" ? -20 : 20),
+                                y: point.y,
+                              };
+                            else delete next[control];
+                            return next;
+                          }),
+                        )
+                      }
+                    />
+                    {control === "controlIn"
+                      ? "Incoming Bézier handle"
+                      : "Outgoing Bézier handle"}
+                  </label>
+                  <Show when={point()?.[control]}>
+                    {(handle) => (
+                      <>
+                        <Field label="Handle X">
+                          <NumberInput
+                            label={`${control} X`}
+                            value={handle().x}
+                            onCommit={(x) =>
+                              write(
+                                points().map((point, at) =>
+                                  at === index()
+                                    ? {
+                                        ...point,
+                                        [control]: { ...handle(), x },
+                                      }
+                                    : point,
+                                ),
+                              )
+                            }
+                          />
+                        </Field>
+                        <Field label="Handle Y">
+                          <NumberInput
+                            label={`${control} Y`}
+                            value={handle().y}
+                            onCommit={(y) =>
+                              write(
+                                points().map((point, at) =>
+                                  at === index()
+                                    ? {
+                                        ...point,
+                                        [control]: { ...handle(), y },
+                                      }
+                                    : point,
+                                ),
+                              )
+                            }
+                          />
+                        </Field>
+                      </>
+                    )}
+                  </Show>
+                </>
+              )}
+            </For>
+            <Field label="Point">
+              <NumberInput
+                label="Point number"
+                min={1}
+                value={index() + 1}
+                onCommit={(value) =>
+                  setChosen(
+                    Math.max(
+                      0,
+                      Math.min(points().length - 1, Math.round(value) - 1),
+                    ),
+                  )
+                }
+              />
+            </Field>
+            <Field label="Point X">
+              <NumberInput
+                label="Point X"
+                value={point()?.x ?? 0}
+                onCommit={(x) => move({ x })}
+              />
+            </Field>
+            <Field label="Point Y">
+              <NumberInput
+                label="Point Y"
+                value={point()?.y ?? 0}
+                onCommit={(y) => move({ y })}
+              />
+            </Field>
+            <button
+              type="button"
+              disabled={points().length >= 20000}
+              onClick={() => {
+                const split = splitStrokeSegment(
+                  points(),
+                  index(),
+                  (props.element.semantic as FreehandSemantic).closed === true,
+                );
+                if (split) {
+                  write(split);
+                  setChosen(index() + 1);
+                  return;
+                }
+                const next = [...points()];
+                const a = next[index()];
+                if (!a) return;
+                next.splice(index() + 1, 0, {
+                  ...(a.pressure === undefined ? {} : { pressure: a.pressure }),
+                  x: a.x + 10,
+                  y: a.y,
+                });
+                write(next);
+                setChosen(index() + 1);
+              }}
+            >
+              Insert point after
+            </button>
+            <button
+              type="button"
+              disabled={points().length <= 2}
+              onClick={() => write(points().filter((_, at) => at !== index()))}
+            >
+              Remove point
+            </button>
+          </Show>
+        </div>
+      </fieldset>
     </Section>
   );
 }

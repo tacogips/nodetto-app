@@ -386,6 +386,21 @@ export function PageList(props: PageListProps) {
         >
           +
         </button>
+        <button
+          type="button"
+          class="nodetto-page-list-add-freehand"
+          onClick={() => {
+            const count = props.editor.store
+              .listPages()
+              .filter((page) => page.kind === "freehand").length;
+            props.editor.createPage({
+              kind: "freehand",
+              name: `Freehand ${count + 1}`,
+            });
+          }}
+        >
+          New freehand page
+        </button>
       </Show>
     </details>
   );

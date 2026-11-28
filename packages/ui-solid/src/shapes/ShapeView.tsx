@@ -25,12 +25,13 @@ import {
 } from "@nodetto/core";
 import { isBreadboardElementType } from "@nodetto/ir";
 import { isPcbElementType } from "@nodetto/ir";
-import type { AccessibilityRole, Element } from "@nodetto/ir";
+import type { AccessibilityRole, Element, ElementId } from "@nodetto/ir";
 import { type JSX, Match, Show, Switch } from "solid-js";
 import { ErdTableView } from "./ErdTableView.tsx";
 import { SnippetView } from "./SnippetView.tsx";
 import { TableSheetView } from "./TableSheetView.tsx";
 import { FrameView } from "./FrameView.tsx";
+import { SketchView } from "./SketchView.tsx";
 import { FreehandView } from "./FreehandView.tsx";
 import { CompoundPathView } from "./CompoundPathView.tsx";
 import { ImageView } from "./ImageView.tsx";
@@ -57,6 +58,8 @@ export interface ShapeViewProps {
   readonly showLayoutGrids?: boolean;
   /** Expose authored semantics in interactive prototype DOM, not editor chrome. */
   readonly exposeAccessibility?: boolean;
+  readonly canvasMode?: "light" | "dark";
+  readonly activeSketchId?: Accessor<ElementId | null>;
   readonly pcbHidden?: Accessor<ReadonlySet<string>>;
   /**
    * Draw without content too small to read at the current zoom. Canvas-only:
@@ -225,7 +228,18 @@ export function ShapeView(props: ShapeViewProps): JSX.Element {
             />
           </Match>
           <Match when={props.element.type === "draw.freehand"}>
-            <FreehandView element={props.element} />
+            <FreehandView
+              element={props.element}
+              canvasMode={props.canvasMode}
+            />
+          </Match>
+          <Match when={props.element.type === "draw.sketch"}>
+            <SketchView
+              element={props.element}
+              box={props.box}
+              canvasMode={props.canvasMode}
+              editing={props.activeSketchId?.() === props.element.id}
+            />
           </Match>
           <Match when={props.element.type === "draw.path"}>
             <CompoundPathView element={props.element} />
