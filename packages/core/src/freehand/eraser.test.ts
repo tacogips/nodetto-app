@@ -1,8 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import {
+  MAX_SKETCH_POINTS,
+  type FreehandSemantic,
+  type SketchSemantic,
+} from "@nodetto/ir";
+import { makeEditor } from "../test-helpers.ts";
 import { dashPolyline } from "../stroke-dash.ts";
+import { freehandGeometry } from "../shapes/freehand.ts";
+import { sketchViewBox } from "../shapes/sketch.ts";
 import {
   flattenStrokeWithPressure,
   phasePreservedDashOffset,
+  planEraseSegment,
   splitRunByEraser,
 } from "./eraser.ts";
 
@@ -807,5 +816,541 @@ describe("pressure outline erasing", () => {
     expect(result.runs[0]?.points[0]).toEqual({ x: 5, y: 0, pressure: 0.5 });
     expect(result.runs[0]?.sStart).toBe(5);
     expect(result.runs[0]?.points.at(-1)?.y).toBeGreaterThan(0);
+  });
+});
+
+describe("planEraseSegment", () => {
+  test("erases anisotropic stretched sketch with circular rendered metric and break markers", () => {
+    const editor = makeEditor();
+    const sketch = editor.createElement("draw.sketch", {
+      visual: { x: 0, y: 0, width: 400, height: 25 },
+      semantic: {
+        viewBoxWidth: 100,
+        viewBoxHeight: 100,
+        strokes: [
+          {
+            id: "s1",
+            brush: "pen",
+            width: 4,
+            points: [
+              { x: 0, y: 50 },
+              { x: 100, y: 50 },
+            ],
+          },
+        ],
+      },
+    });
+    const missY = planEraseSegment(
+      editor,
+      { from: { x: 200, y: 20 }, to: { x: 200, y: 20 }, radius: 2 },
+      { mode: "partial" },
+    );
+    expect(missY.commands).toHaveLength(0);
+    expect(missY.erasedCount).toBe(0);
+
+    const hit = planEraseSegment(
+      editor,
+      { from: { x: 200, y: 12.5 }, to: { x: 200, y: 12.5 }, radius: 10 },
+      { mode: "partial" },
+    );
+    expect(hit.erasedCount).toBe(1);
+    expect(hit.commands).toHaveLength(1);
+    editor.apply(hit.commands);
+    const updated = editor.store.get(sketch);
+    expect(updated).toBeDefined();
+    if (!updated) return;
+    expect(sketchViewBox(updated)).toEqual({ width: 100, height: 100 });
+    const strokes = (updated.semantic as SketchSemantic).strokes;
+    expect(strokes).toHaveLength(1);
+    expect(strokes[0]?.id).toBe("s1");
+    expect(strokes[0]?.points.some((p) => p.break === true)).toBe(true);
+  });
+
+  test("never early-rejects oblique square-cap corners in stroke or partial mode", () => {
+    for (const mode of ["stroke", "partial"] as const) {
+      const editor = makeEditor();
+      editor.createElement("draw.freehand", {
+        visual: {
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          style: { strokeWidth: 4, strokeCap: "square" },
+        },
+        semantic: {
+          points: [
+            { x: 0, y: 0 },
+            { x: 100, y: 100 },
+          ],
+        },
+      });
+      const plan = planEraseSegment(
+        editor,
+        { from: { x: 0, y: -2.6 }, to: { x: 0, y: -2.6 }, radius: 0.1 },
+        { mode },
+      );
+      expect(plan.erasedCount).toBe(1);
+      expect(plan.commands.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("respects butt vs round cap on open solid stroke without dirtying undo on miss", () => {
+    for (const mode of ["stroke", "partial"] as const) {
+      const buttEditor = makeEditor();
+      buttEditor.createElement("draw.freehand", {
+        visual: {
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 1,
+          style: { strokeWidth: 4, strokeCap: "butt" },
+        },
+        semantic: {
+          points: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+          ],
+        },
+      });
+      const beforeHistory = buttEditor.canUndo;
+      const buttPlan = planEraseSegment(
+        buttEditor,
+        { from: { x: -2, y: 0 }, to: { x: -2, y: 0 }, radius: 1 },
+        { mode },
+      );
+      expect(buttPlan.commands).toHaveLength(0);
+      expect(buttPlan.erasedCount).toBe(0);
+      expect(buttEditor.canUndo).toBe(beforeHistory);
+
+      const roundEditor = makeEditor();
+      roundEditor.createElement("draw.freehand", {
+        visual: {
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 1,
+          style: { strokeWidth: 4, strokeCap: "round" },
+        },
+        semantic: {
+          points: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+          ],
+        },
+      });
+      const roundPlan = planEraseSegment(
+        roundEditor,
+        { from: { x: -2, y: 0 }, to: { x: -2, y: 0 }, radius: 1 },
+        { mode },
+      );
+      expect(roundPlan.erasedCount).toBe(1);
+      expect(roundPlan.commands.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("matches tapered pen and legacy brushless pressure bounds", () => {
+    for (const brush of ["pen", undefined] as const) {
+      for (const mode of ["stroke", "partial"] as const) {
+        const editor = makeEditor();
+        editor.createElement("draw.freehand", {
+          visual: {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 1,
+            style: { strokeWidth: 10 },
+          },
+          semantic: {
+            ...(brush ? { brush } : {}),
+            points: [
+              { x: 0, y: 0, pressure: 0 },
+              { x: 10, y: 0, pressure: 1 },
+            ],
+          },
+        });
+        const miss = planEraseSegment(
+          editor,
+          { from: { x: 5, y: 6.4 }, to: { x: 5, y: 6.4 }, radius: 1 },
+          { mode },
+        );
+        expect(miss.commands).toHaveLength(0);
+        const hit = planEraseSegment(
+          editor,
+          { from: { x: 5, y: 6.1 }, to: { x: 5, y: 6.1 }, radius: 1 },
+          { mode },
+        );
+        expect(hit.erasedCount).toBe(1);
+        expect(hit.commands.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  test("preserves dashed phase on partial split and skips dash gaps", () => {
+    const editor = makeEditor();
+    const el = editor.createElement("draw.freehand", {
+      visual: {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 1,
+        style: {
+          strokeWidth: 4,
+          strokeCap: "butt",
+          strokeDashArray: [10, 30],
+        },
+      },
+      semantic: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+        ],
+      },
+    });
+    const gapMiss = planEraseSegment(
+      editor,
+      { from: { x: 25, y: 0 }, to: { x: 25, y: 0 }, radius: 2 },
+      { mode: "partial" },
+    );
+    expect(gapMiss.commands).toHaveLength(0);
+
+    const wholeHit = planEraseSegment(
+      editor,
+      { from: { x: 5, y: 0 }, to: { x: 5, y: 0 }, radius: 2 },
+      { mode: "stroke" },
+    );
+    expect(wholeHit.commands).toEqual([{ type: "deleteElements", ids: [el] }]);
+
+    const partialHit = planEraseSegment(
+      editor,
+      { from: { x: 5, y: 0 }, to: { x: 5, y: 0 }, radius: 2 },
+      { mode: "partial" },
+    );
+    expect(partialHit.erasedCount).toBe(1);
+    editor.apply(partialHit.commands);
+    const elements = editor.store
+      .getPageElements(editor.currentPageId)
+      .filter((e) => e.type === "draw.freehand");
+    expect(elements).toHaveLength(2);
+    const first = elements.find((e) => e.id === el);
+    const second = elements.find((e) => e.id !== el);
+    expect(first?.visual.style?.strokeDashOffset).toBeCloseTo(0);
+    expect(second?.visual.style?.strokeDashOffset).toBeCloseTo(7);
+    if (second) {
+      const geom = freehandGeometry(second);
+      expect(geom).not.toBeNull();
+      const spans = dashPolyline(
+        [
+          { x: second.visual.x ?? 0, y: 0 },
+          { x: (second.visual.x ?? 0) + (second.visual.width ?? 0), y: 0 },
+        ],
+        [10, 30],
+        second.visual.style?.strokeDashOffset ?? 0,
+      ).map((span) => [
+        Math.round(span[0]?.x ?? 0),
+        Math.round(span[1]?.x ?? 0),
+      ]);
+      expect(spans).toEqual([
+        [7, 10],
+        [40, 50],
+        [80, 90],
+      ]);
+    }
+    editor.undo();
+    expect(
+      editor.store
+        .getPageElements(editor.currentPageId)
+        .filter((e) => e.type === "draw.freehand"),
+    ).toHaveLength(1);
+  });
+
+  test("handles zero-length dot patterns for round/square vs butt", () => {
+    for (const cap of ["round", "square"] as const) {
+      const editor = makeEditor();
+      editor.createElement("draw.freehand", {
+        visual: {
+          x: 0,
+          y: 0,
+          width: 80,
+          height: 1,
+          style: {
+            strokeWidth: 4,
+            strokeCap: cap,
+            strokeDashArray: [0, 20],
+          },
+        },
+        semantic: {
+          points: [
+            { x: 0, y: 0 },
+            { x: 80, y: 0 },
+          ],
+        },
+      });
+      const strokeHit = planEraseSegment(
+        editor,
+        { from: { x: 40, y: 0 }, to: { x: 40, y: 0 }, radius: 0.25 },
+        { mode: "stroke" },
+      );
+      expect(strokeHit.erasedCount).toBe(1);
+      const partialHit = planEraseSegment(
+        editor,
+        { from: { x: 40, y: 0 }, to: { x: 40, y: 0 }, radius: 0.25 },
+        { mode: "partial" },
+      );
+      expect(partialHit.erasedCount).toBe(1);
+      editor.apply(partialHit.commands);
+      const pieces = editor.store
+        .getPageElements(editor.currentPageId)
+        .filter((e) => e.type === "draw.freehand");
+      expect(pieces).toHaveLength(2);
+    }
+    const buttEditor = makeEditor();
+    buttEditor.createElement("draw.freehand", {
+      visual: {
+        x: 0,
+        y: 0,
+        width: 80,
+        height: 1,
+        style: {
+          strokeWidth: 4,
+          strokeCap: "butt",
+          strokeDashArray: [0, 20],
+        },
+      },
+      semantic: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 },
+        ],
+      },
+    });
+    const buttMiss = planEraseSegment(
+      buttEditor,
+      { from: { x: 40, y: 0 }, to: { x: 40, y: 0 }, radius: 0.25 },
+      { mode: "partial" },
+    );
+    expect(buttMiss.commands).toHaveLength(0);
+  });
+
+  test("respects figure-8 even-odd hole in planEraseSegment", () => {
+    for (const mode of ["stroke", "partial"] as const) {
+      const editor = makeEditor();
+      editor.createElement("draw.freehand", {
+        visual: {
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          style: { strokeWidth: 20 },
+        },
+        semantic: {
+          brush: "pen",
+          closed: true,
+          points: [
+            { x: 0, y: 0, pressure: 0.5 },
+            { x: 100, y: 100, pressure: 0.5 },
+            { x: 0, y: 100, pressure: 0.5 },
+            { x: 100, y: 0, pressure: 0.5 },
+          ],
+        },
+      });
+      expect(
+        planEraseSegment(
+          editor,
+          { from: { x: 50, y: 50 }, to: { x: 50, y: 50 }, radius: 1 },
+          { mode },
+        ).commands,
+      ).toHaveLength(0);
+      expect(
+        planEraseSegment(
+          editor,
+          { from: { x: 25, y: 25 }, to: { x: 25, y: 25 }, radius: 1 },
+          { mode },
+        ).erasedCount,
+      ).toBe(1);
+      expect(
+        planEraseSegment(
+          editor,
+          { from: { x: 60, y: 50 }, to: { x: 60, y: 50 }, radius: 1 },
+          { mode },
+        ).erasedCount,
+      ).toBe(1);
+    }
+  });
+
+  test("enforces FH-D10 reference safety for connected standalone freehand", () => {
+    const editor = makeEditor();
+    const stroke = editor.createElement("draw.freehand", {
+      visual: {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 1,
+        style: { strokeWidth: 4 },
+      },
+      semantic: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+        ],
+      },
+    });
+    const node = editor.createElement("node.generic", {
+      visual: { x: 200, y: 0, width: 80, height: 40 },
+    });
+    const edge = editor.createElement("edge.generic", {
+      semantic: { from: stroke, to: node },
+    });
+
+    const multiCut = planEraseSegment(
+      editor,
+      { from: { x: 50, y: 0 }, to: { x: 50, y: 0 }, radius: 5 },
+      { mode: "partial" },
+    );
+    expect(multiCut.rejected).toBe("has-references");
+    expect(multiCut.commands).toHaveLength(0);
+    expect(editor.store.get(edge)).toBeDefined();
+
+    const singleTrim = planEraseSegment(
+      editor,
+      { from: { x: 98, y: 0 }, to: { x: 102, y: 0 }, radius: 5 },
+      { mode: "partial" },
+    );
+    expect(singleTrim.rejected).toBeUndefined();
+    expect(singleTrim.erasedCount).toBe(1);
+    editor.apply(singleTrim.commands);
+    expect(editor.store.get(stroke)).toBeDefined();
+    expect(editor.store.get(edge)).toBeDefined();
+    editor.undo();
+    expect(
+      (editor.store.get(stroke)?.semantic as FreehandSemantic).points.at(-1)?.x,
+    ).toBeCloseTo(100);
+  });
+
+  test("preserves rotated world position, enforces sketch capacity, skips locked/hidden, and respects targetSketchId", () => {
+    const editor = makeEditor();
+    const rotated = editor.createElement("draw.freehand", {
+      visual: {
+        x: 100,
+        y: 100,
+        width: 100,
+        height: 1,
+        rotation: Math.PI / 2,
+        style: { strokeWidth: 4 },
+      },
+      semantic: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+        ],
+      },
+    });
+    const rotCut = planEraseSegment(
+      editor,
+      { from: { x: 150, y: 100 }, to: { x: 150, y: 100 }, radius: 5 },
+      { mode: "partial" },
+    );
+    expect(rotCut.erasedCount).toBe(1);
+    editor.apply(rotCut.commands);
+    const updatedRot = editor.store.get(rotated);
+    expect(updatedRot?.visual.rotation).toBeCloseTo(Math.PI / 2);
+
+    const locked = editor.createElement("draw.freehand", {
+      visual: {
+        x: 0,
+        y: 300,
+        width: 50,
+        height: 1,
+        locked: true,
+        style: { strokeWidth: 4 },
+      },
+      semantic: {
+        points: [
+          { x: 0, y: 0 },
+          { x: 50, y: 0 },
+        ],
+      },
+    });
+    expect(
+      planEraseSegment(
+        editor,
+        { from: { x: 25, y: 300 }, to: { x: 25, y: 300 }, radius: 5 },
+        { mode: "stroke" },
+      ).commands,
+    ).toHaveLength(0);
+    expect(editor.store.get(locked)).toBeDefined();
+
+    const sA = editor.createElement("draw.sketch", {
+      visual: { x: 0, y: 400, width: 100, height: 100 },
+      semantic: {
+        viewBoxWidth: 100,
+        viewBoxHeight: 100,
+        strokes: [
+          {
+            id: "a",
+            points: [
+              { x: 0, y: 50 },
+              { x: 100, y: 50 },
+            ],
+          },
+        ],
+      },
+    });
+    const sB = editor.createElement("draw.sketch", {
+      visual: { x: 0, y: 400, width: 100, height: 100 },
+      semantic: {
+        viewBoxWidth: 100,
+        viewBoxHeight: 100,
+        strokes: [
+          {
+            id: "b",
+            points: [
+              { x: 0, y: 50 },
+              { x: 100, y: 50 },
+            ],
+          },
+        ],
+      },
+    });
+    const targeted = planEraseSegment(
+      editor,
+      { from: { x: 50, y: 450 }, to: { x: 50, y: 450 }, radius: 5 },
+      { mode: "stroke", targetSketchId: sA },
+    );
+    expect(targeted.commands).toHaveLength(1);
+    expect(targeted.commands[0]?.type).toBe("updateSemantic");
+    expect((targeted.commands[0] as { id: string }).id).toBe(sA);
+    expect(editor.store.get(sB)).toBeDefined();
+
+    const fillerPoints = Array.from(
+      { length: MAX_SKETCH_POINTS - 2 },
+      (_, i) => ({
+        x: (i / MAX_SKETCH_POINTS) * 100,
+        y: 5,
+      }),
+    );
+    const fullSketch = editor.createElement("draw.sketch", {
+      visual: { x: 300, y: 400, width: 100, height: 100 },
+      semantic: {
+        viewBoxWidth: 100,
+        viewBoxHeight: 100,
+        strokes: [
+          { id: "filler", points: fillerPoints },
+          {
+            id: "split-me",
+            points: [
+              { x: 0, y: 80 },
+              { x: 100, y: 80 },
+            ],
+          },
+        ],
+      },
+    });
+    const capPlan = planEraseSegment(
+      editor,
+      { from: { x: 350, y: 480 }, to: { x: 350, y: 480 }, radius: 5 },
+      { mode: "partial", targetSketchId: fullSketch },
+    );
+    expect(capPlan.rejected).toBe("capacity");
+    expect(capPlan.commands).toHaveLength(0);
   });
 });

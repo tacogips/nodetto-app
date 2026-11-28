@@ -1,8 +1,37 @@
-import type { FreehandBrush, FreehandPoint, VisualStyle } from "@nodetto/ir";
+import {
+  getElementTypeDefinition,
+  MAX_PATH_POINTS,
+  MAX_SKETCH_POINTS,
+  type Element,
+  type ElementId,
+  type FreehandBrush,
+  type FreehandPoint,
+  type FreehandSemantic,
+  type SketchPoint,
+  type SketchSemantic,
+  type SketchStroke,
+  type VisualStyle,
+} from "@nodetto/ir";
+import type { Command } from "../commands.ts";
+import type { Editor } from "../editor.ts";
 import { resolvedStrokeDashArray } from "../stroke-dash.ts";
-import { distanceToSegment, type Vec } from "../geometry.ts";
+import { strokeBounds } from "../stroke-bounds.ts";
+import {
+  type Box,
+  boxCenter,
+  distanceToSegment,
+  rotatePoint,
+  type Vec,
+} from "../geometry.ts";
+import { newElementId } from "../ids.ts";
 import { pressureStrokeGeometry } from "../pressure-stroke.ts";
-import { pressureRangeForBrush } from "./presets.ts";
+import { freehandShapeUtil } from "../shapes/freehand.ts";
+import {
+  sketchShapeUtil,
+  sketchViewBox,
+  strokePointRuns,
+} from "../shapes/sketch.ts";
+import { FREEHAND_BRUSH_PRESETS, pressureRangeForBrush } from "./presets.ts";
 
 /** Flatten a stroke in rendered coordinates while retaining interpolated pressure. */
 export function flattenStrokeWithPressure(
@@ -1096,4 +1125,525 @@ export function splitRunByEraser(
     }
   }
   return hit ? { hit, runs } : { hit, runs: [{ points: run, sStart: 0 }] };
+}
+
+export type EraserMode = "stroke" | "partial";
+
+export interface EraserStrokeSegment {
+  readonly from: Vec;
+  readonly to: Vec;
+  readonly radius: number;
+}
+
+export interface PlanEraseOptions {
+  readonly mode?: EraserMode;
+  readonly targetSketchId?: ElementId;
+}
+
+export interface ErasePlanResult {
+  readonly commands: readonly Command[];
+  readonly erasedCount: number;
+  readonly rejected?: "capacity" | "has-references";
+  readonly message?: string;
+}
+
+function maxInkRadius(
+  points: readonly FreehandPoint[],
+  renderedWidth: number,
+  style: EraserSplitStyle,
+): number {
+  const dashed = resolvedStrokeDashArray(style).length > 0;
+  const hasPressure = points.some((p) => p.pressure !== undefined);
+  const usesPressure = style.brush !== "highlighter" && hasPressure && !dashed;
+  if (usesPressure) {
+    return style.brush === "marker"
+      ? renderedWidth * 0.59
+      : renderedWidth * 0.9;
+  }
+  if ((style.strokeCap ?? "round") === "square") {
+    return (renderedWidth / 2) * Math.SQRT2;
+  }
+  return renderedWidth / 2;
+}
+
+function strokeAabbIntersectsSegment(
+  points: readonly FreehandPoint[],
+  from: Vec,
+  to: Vec,
+  pad: number,
+): boolean {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const point of points) {
+    for (const sample of [point, point.controlIn, point.controlOut]) {
+      if (!sample) continue;
+      if (sample.x < minX) minX = sample.x;
+      if (sample.y < minY) minY = sample.y;
+      if (sample.x > maxX) maxX = sample.x;
+      if (sample.y > maxY) maxY = sample.y;
+    }
+  }
+  if (!Number.isFinite(minX)) return false;
+  const eMinX = Math.min(from.x, to.x);
+  const eMaxX = Math.max(from.x, to.x);
+  const eMinY = Math.min(from.y, to.y);
+  const eMaxY = Math.max(from.y, to.y);
+  return !(
+    eMaxX < minX - pad ||
+    eMinX > maxX + pad ||
+    eMaxY < minY - pad ||
+    eMinY > maxY + pad
+  );
+}
+
+function freehandSourceBounds(element: Element): Box | null {
+  const { points, closed = false } = element.semantic as FreehandSemantic;
+  if (!points.length) return null;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const point of points) {
+    for (const sample of [point, point.controlIn, point.controlOut]) {
+      if (!sample) continue;
+      if (sample.x < minX) minX = sample.x;
+      if (sample.y < minY) minY = sample.y;
+      if (sample.x > maxX) maxX = sample.x;
+      if (sample.y > maxY) maxY = sample.y;
+    }
+  }
+  if (element.visual.strokeBounds === "curve") {
+    const tight = strokeBounds(points, closed);
+    if (tight) {
+      minX = tight.x;
+      minY = tight.y;
+      maxX = tight.x + tight.width;
+      maxY = tight.y + tight.height;
+    }
+  }
+  return {
+    x: minX,
+    y: minY,
+    width: Math.max(1, maxX - minX),
+    height: Math.max(1, maxY - minY),
+  };
+}
+
+function hasCascadingReferrers(editor: Editor, element: Element): boolean {
+  return editor.store.getPageElements(element.page).some((referrer) => {
+    const def = getElementTypeDefinition(referrer.type);
+    return (
+      def?.onReferenceDeleted === "cascade" &&
+      def.references(referrer.semantic).some((ref) => ref.id === element.id)
+    );
+  });
+}
+
+function unrotatedBoxLocal(box: Box, rotation: number, point: Vec): Vec {
+  const unrotated = rotation
+    ? rotatePoint(point, boxCenter(box), -rotation)
+    : point;
+  return { x: unrotated.x - box.x, y: unrotated.y - box.y };
+}
+
+function pointsSubBox(points: readonly FreehandPoint[]): Box {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const p of points) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return {
+    x: minX,
+    y: minY,
+    width: Math.max(1, maxX - minX),
+    height: Math.max(1, maxY - minY),
+  };
+}
+
+function planFreehandElement(
+  editor: Editor,
+  element: Element,
+  box: Box,
+  segment: EraserStrokeSegment,
+  mode: EraserMode,
+): {
+  commands: Command[];
+  erased: number;
+  rejected?: "capacity" | "has-references";
+  message?: string;
+} {
+  const semantic = element.semantic as FreehandSemantic;
+  const source = freehandSourceBounds(element);
+  if (!source) return { commands: [], erased: 0 };
+  const rotation = element.visual.rotation ?? 0;
+  const localFrom = unrotatedBoxLocal(box, rotation, segment.from);
+  const localTo = unrotatedBoxLocal(box, rotation, segment.to);
+  const mapPoint = (p: Vec): Vec => ({
+    x: ((p.x - source.x) * box.width) / source.width,
+    y: ((p.y - source.y) * box.height) / source.height,
+  });
+  const mapped: FreehandPoint[] = semantic.points.map((point) => ({
+    ...point,
+    ...mapPoint(point),
+    ...(point.controlIn ? { controlIn: mapPoint(point.controlIn) } : {}),
+    ...(point.controlOut ? { controlOut: mapPoint(point.controlOut) } : {}),
+  }));
+  const style = element.visual.style;
+  const renderedWidth = style?.strokeWidth ?? 2;
+  const splitStyle: EraserSplitStyle = {
+    strokeWidth: renderedWidth,
+    strokeCap: style?.strokeCap,
+    dash: style?.dash,
+    strokeDashArray: style?.strokeDashArray,
+    strokeDashOffset: style?.strokeDashOffset,
+    brush: semantic.brush,
+  };
+  const pad = segment.radius + maxInkRadius(mapped, renderedWidth, splitStyle);
+  if (!strokeAabbIntersectsSegment(mapped, localFrom, localTo, pad)) {
+    return { commands: [], erased: 0 };
+  }
+  const result = splitRunByEraser(
+    mapped,
+    semantic.closed === true,
+    localFrom,
+    localTo,
+    segment.radius,
+    splitStyle,
+  );
+  if (!result.hit) return { commands: [], erased: 0 };
+  if (mode === "stroke" || result.runs.length === 0) {
+    return {
+      commands: [{ type: "deleteElements", ids: [element.id] }],
+      erased: 1,
+    };
+  }
+  const runs = result.runs;
+  if (runs.length >= 2 && hasCascadingReferrers(editor, element)) {
+    return {
+      commands: [],
+      erased: 0,
+      rejected: "has-references",
+      message: "Disconnect edges before splitting a connected freehand stroke.",
+    };
+  }
+  if (runs.some((run) => run.points.length > MAX_PATH_POINTS)) {
+    return {
+      commands: [],
+      erased: 0,
+      rejected: "capacity",
+      message: "Erased stroke exceeds maximum path point count.",
+    };
+  }
+  const pattern = resolvedStrokeDashArray(style);
+  const cycle = pattern.reduce((sum, value) => sum + value, 0);
+  const oldOffset = style?.strokeDashOffset ?? 0;
+  const oldCenter = boxCenter(box);
+  const commands: Command[] = [];
+  const newIds: ElementId[] = [];
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i];
+    if (!run) continue;
+    const subBox = pointsSubBox(run.points);
+    const subCenter = {
+      x: box.x + subBox.x + subBox.width / 2,
+      y: box.y + subBox.y + subBox.height / 2,
+    };
+    const worldCenter = rotation
+      ? rotatePoint(subCenter, oldCenter, rotation)
+      : subCenter;
+    const normalizedPoints: FreehandPoint[] = run.points.map((p) => ({
+      x: p.x - subBox.x,
+      y: p.y - subBox.y,
+      ...(p.pressure === undefined ? {} : { pressure: p.pressure }),
+    }));
+    const nextStyle: VisualStyle | undefined =
+      cycle > 0
+        ? {
+            ...style,
+            strokeDashOffset: phasePreservedDashOffset(
+              oldOffset,
+              run.sStart,
+              cycle,
+            ),
+          }
+        : style;
+    const nextSemantic: FreehandSemantic = {
+      ...semantic,
+      points: normalizedPoints,
+      closed: false,
+    };
+    const nextVisual = {
+      ...element.visual,
+      x: worldCenter.x - subBox.width / 2,
+      y: worldCenter.y - subBox.height / 2,
+      width: subBox.width,
+      height: subBox.height,
+      ...(nextStyle ? { style: nextStyle } : {}),
+    };
+    if (i === 0) {
+      commands.push({
+        type: "updateSemantic",
+        id: element.id,
+        semantic: nextSemantic,
+      });
+      commands.push({
+        type: "updateVisual",
+        id: element.id,
+        visual: nextVisual,
+      });
+    } else {
+      const nextId = newElementId();
+      newIds.push(nextId);
+      commands.push({
+        type: "createElement",
+        element: {
+          ...element,
+          id: nextId,
+          index: editor.nextIndex(element.page),
+          semantic: nextSemantic,
+          visual: nextVisual,
+        },
+      });
+    }
+  }
+  if (newIds.length > 0) {
+    for (const container of editor.store.getPageElements(element.page)) {
+      if (container.type !== "frame" && container.type !== "group") continue;
+      const containerSemantic = container.semantic as {
+        memberIds?: readonly ElementId[];
+      };
+      if (!containerSemantic.memberIds?.includes(element.id)) continue;
+      commands.push({
+        type: "updateSemantic",
+        id: container.id,
+        semantic: {
+          ...containerSemantic,
+          memberIds: containerSemantic.memberIds.flatMap((member) =>
+            member === element.id ? [element.id, ...newIds] : [member],
+          ),
+        },
+      });
+    }
+  }
+  return { commands, erased: 1 };
+}
+
+function stripBreak(point: SketchPoint): SketchPoint {
+  if (!point.break) return point;
+  const { break: _break, ...rest } = point;
+  return rest;
+}
+
+function planSketchElement(
+  element: Element,
+  box: Box,
+  segment: EraserStrokeSegment,
+  mode: EraserMode,
+): {
+  commands: Command[];
+  erased: number;
+  rejected?: "capacity";
+  message?: string;
+} {
+  const semantic = element.semantic as SketchSemantic;
+  if (!semantic.strokes.length) return { commands: [], erased: 0 };
+  const view = sketchViewBox(element);
+  const sx = box.width / view.width;
+  const sy = box.height / view.height;
+  if (sx <= 0 || sy <= 0) return { commands: [], erased: 0 };
+  const rotation = element.visual.rotation ?? 0;
+  const localFrom = unrotatedBoxLocal(box, rotation, segment.from);
+  const localTo = unrotatedBoxLocal(box, rotation, segment.to);
+  const toRendered = (p: Vec): Vec => ({ x: p.x * sx, y: p.y * sy });
+  const toViewBox = (p: FreehandPoint): SketchPoint => ({
+    x: p.x / sx,
+    y: p.y / sy,
+    ...(p.pressure === undefined ? {} : { pressure: p.pressure }),
+  });
+
+  let changed = false;
+  let erased = 0;
+  const nextStrokes: SketchStroke[] = [];
+  for (const stroke of semantic.strokes) {
+    const renderedWidth = Math.max(
+      0.5,
+      (stroke.width ?? FREEHAND_BRUSH_PRESETS[stroke.brush ?? "pen"].width) *
+        Math.sqrt(sx * sy),
+    );
+    const mapped: SketchPoint[] = stroke.points.map((point) => ({
+      ...point,
+      ...toRendered(point),
+      ...(point.controlIn ? { controlIn: toRendered(point.controlIn) } : {}),
+      ...(point.controlOut ? { controlOut: toRendered(point.controlOut) } : {}),
+    }));
+    const splitStyle: EraserSplitStyle = {
+      strokeWidth: renderedWidth,
+      brush: stroke.brush,
+    };
+    const pad =
+      segment.radius + maxInkRadius(mapped, renderedWidth, splitStyle);
+    if (!strokeAabbIntersectsSegment(mapped, localFrom, localTo, pad)) {
+      nextStrokes.push(stroke);
+      continue;
+    }
+    const rawRuns = strokePointRuns(stroke.points);
+    const mappedRuns = strokePointRuns(mapped);
+    const survivingRuns: SketchPoint[][] = [];
+    let strokeHit = false;
+    for (let i = 0; i < mappedRuns.length; i++) {
+      const mappedRun = mappedRuns[i];
+      const rawRun = rawRuns[i];
+      if (!mappedRun || !rawRun) continue;
+      const runClosed = stroke.closed === true && mappedRuns.length === 1;
+      const res = splitRunByEraser(
+        mappedRun,
+        runClosed,
+        localFrom,
+        localTo,
+        segment.radius,
+        splitStyle,
+      );
+      if (!res.hit) {
+        survivingRuns.push(rawRun as SketchPoint[]);
+        continue;
+      }
+      strokeHit = true;
+      erased += 1;
+      if (mode === "partial") {
+        for (const surviving of res.runs) {
+          if (surviving.points.length) {
+            survivingRuns.push(surviving.points.map(toViewBox));
+          }
+        }
+      }
+    }
+    if (!strokeHit) {
+      nextStrokes.push(stroke);
+      continue;
+    }
+    changed = true;
+    if (!survivingRuns.length) continue;
+    const joined: SketchPoint[] = [];
+    for (let i = 0; i < survivingRuns.length; i++) {
+      const run = survivingRuns[i];
+      if (!run || !run.length) continue;
+      for (let j = 0; j < run.length; j++) {
+        const pt = run[j];
+        if (!pt) continue;
+        if (j === 0) {
+          joined.push(
+            i === 0 ? stripBreak(pt) : { ...stripBreak(pt), break: true },
+          );
+        } else {
+          joined.push(stripBreak(pt));
+        }
+      }
+    }
+    if (joined.length) {
+      nextStrokes.push({
+        ...stroke,
+        points: joined,
+        ...(stroke.closed ? { closed: false } : {}),
+      });
+    }
+  }
+  if (!changed) return { commands: [], erased: 0 };
+  if (mode === "partial") {
+    const currentTotal = semantic.strokes.reduce(
+      (sum, s) => sum + s.points.length,
+      0,
+    );
+    const nextTotal = nextStrokes.reduce((sum, s) => sum + s.points.length, 0);
+    if (nextTotal > Math.max(MAX_SKETCH_POINTS, currentTotal)) {
+      return {
+        commands: [],
+        erased: 0,
+        rejected: "capacity",
+        message: "Sketch point capacity exceeded.",
+      };
+    }
+  }
+  return {
+    commands: [
+      {
+        type: "updateSemantic",
+        id: element.id,
+        semantic: { ...semantic, strokes: nextStrokes },
+      },
+    ],
+    erased,
+  };
+}
+
+/** Plan atomic eraser commands for a page-space eraser segment. */
+export function planEraseSegment(
+  editor: Editor,
+  segment: EraserStrokeSegment,
+  options?: PlanEraseOptions,
+): ErasePlanResult {
+  if (editor.readOnly) return { commands: [], erasedCount: 0 };
+  const mode: EraserMode = options?.mode ?? "stroke";
+  const context = editor.createShapeContext();
+  const candidates: Element[] = [];
+  if (options?.targetSketchId) {
+    const target = editor.store.get(options.targetSketchId);
+    if (
+      target &&
+      target.page === editor.currentPageId &&
+      target.type === "draw.sketch" &&
+      !context.isLocked?.(target.id) &&
+      !context.isHidden?.(target.id)
+    ) {
+      candidates.push(target);
+    }
+  } else {
+    for (const element of editor.store.getPageElements(editor.currentPageId)) {
+      if (element.type !== "draw.freehand" && element.type !== "draw.sketch") {
+        continue;
+      }
+      if (context.isLocked?.(element.id) || context.isHidden?.(element.id)) {
+        continue;
+      }
+      candidates.push(element);
+    }
+  }
+  const commands: Command[] = [];
+  let erasedCount = 0;
+  let rejected: "capacity" | "has-references" | undefined;
+  let message: string | undefined;
+  for (const element of candidates) {
+    if (element.type === "draw.freehand") {
+      const box = freehandShapeUtil.getBounds(element, context);
+      if (!box) continue;
+      const plan = planFreehandElement(editor, element, box, segment, mode);
+      if (plan.commands.length) commands.push(...plan.commands);
+      erasedCount += plan.erased;
+      if (plan.rejected && !rejected) {
+        rejected = plan.rejected;
+        message = plan.message;
+      }
+    } else if (element.type === "draw.sketch") {
+      const box = sketchShapeUtil.getBounds(element, context);
+      if (!box) continue;
+      const plan = planSketchElement(element, box, segment, mode);
+      if (plan.commands.length) commands.push(...plan.commands);
+      erasedCount += plan.erased;
+      if (plan.rejected && !rejected) {
+        rejected = plan.rejected;
+        message = plan.message;
+      }
+    }
+  }
+  return {
+    commands,
+    erasedCount,
+    ...(rejected ? { rejected, message } : {}),
+  };
 }

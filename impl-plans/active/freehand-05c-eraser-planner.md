@@ -96,4 +96,4 @@ Non-goals:
 
 ## Progress
 
-Pending (session 986). Before editing, record fresh-read `git hash-object` for `packages/core/src/freehand/eraser.ts` and `packages/core/src/freehand/eraser.test.ts`; after editing, record post-edit hashes, verification command, exit status, and pass/fail counts.
+Implementation and acceptance regressions remain pending. Baseline source hashes are recorded in `tmp/freehand-s986/freehand-05c-eraser-planner/pre-edit-hashes.txt`; the existing eraser tests passed (34 tests, zero failures) before implementation. After editing, record fresh source hashes and run the required verification command; the baseline does not satisfy that gate.
