@@ -1,0 +1,268 @@
+{
+  "taskId": "fv-freehand-s990",
+  "workflowMode": "issue-resolution",
+  "workflowExecutionId": "gemini-neon-terra-design-and-implement-review-loop-session-990",
+  "implementationBranch": "feat/freehand-mode",
+  "baseBranch": "feat/freehand-mode",
+  "remote": "origin",
+  "gitPush": false,
+  "originalHead": "864e121fcae40b3da366167b2f502925d6050ef8",
+  "designDocPaths": [
+    "design-docs/specs/design-formal-verification.md"
+  ],
+  "evidenceRoot": "tmp/fv-freehand-s990",
+  "reviewContext": {
+    "issueReference": "FH-DESIGN-001 (continuation of session-988; workflow gemini-neon-terra-design-and-implement-review-loop-session-990)",
+    "userProblem": "The Nodetto.Freehand formal specification (24 required theorems in design-docs/specs/design-formal-verification.md Section 6.10) is reviewed and Option A is authorized (resolving FH-DESIGN-001), but the Lean 4 model, deterministic conformance vectors, 24 theorem proofs, audit registration, TypeScript conformance test suite (plus D8 joinSketchPointRuns fix), umbrella import, and docs/formal.md documentation are not yet implemented on branch feat/freehand-mode.",
+    "requiredOutcomes": [
+      "mise run prove exits 0 on feat/freehand-mode: all modules including Nodetto.Freehand build cleanly, formal/scripts/audit reports 24 required / 0 open statements in Nodetto.Freehand (retaining the 3 pre-existing baseline open statements in Nmesh and Overlap unchanged), zero forbidden tokens/axioms (only propext, Classical.choice, Quot.sound), and regenerated vectors match committed formal/vectors/freehand.json byte-for-byte.",
+      "packages/core/src/freehand/eraser.ts extracts joinSketchPointRuns fixing finding D8 with a regression test in packages/core/src/freehand/eraser.test.ts, and packages/core/src/freehand/freehand.formal.test.ts verifies the real TypeScript implementations against formal/vectors/freehand.json and passes.",
+      "docs/formal.md lists all 24 Nodetto.Freehand proved theorems (bringing total statement rows to 102), bridging assumptions B9 and B10, finding D8, and Freehand out-of-model items while keeping the 3 baseline open statements untouched under ## Open.",
+      "bun run typecheck, bun run lint, mise run verify, and mise run test-cli pass at integration with zero regressions."
+    ],
+    "nonGoals": [
+      "Do not touch Nodetto.Nmesh or Nodetto.Overlap, and do not attempt, weaken, remove, or hide the 3 pre-existing baseline open statements (Nmesh.decodeNmesh_encodeNmesh, Overlap.treeSearch_visits_overlaps, Overlap.overlappingPairs_visits_overlaps).",
+      "Do not alter theorem statements in design-docs/specs/design-formal-verification.md Section 6.10 unless a genuine counterexample surfaces (in which case stop and report needs_design_revision).",
+      "Do not add Lake dependencies (core Lean 4.36.0 and Std only) and never run lake clean.",
+      "Do not push to remote, rewrite git history, touch other worktrees, or add server code, auth logic, secrets, or deployment config."
+    ],
+    "constraints": [
+      "Option A open-statement gate (FH-DESIGN-001): zero open statements is scoped strictly to Nodetto.Freehand (24 required, 0 open); workspace totals remain required 99, open 3.",
+      "Lean 4.36.0 lives in formal/ and runs only as `cd formal && mise exec -- lake build ...` or `lake exe ...`; retry up to 3 times on Lake build-lock errors and never run lake clean.",
+      "Proof integrity: zero forbidden tokens (`sorry`, `admit`, `axiom`, `native_decide`, `unsafe`, `partial`, `opaque`, `implemented_by`, `extern`, `skipKernelTC`, `#exit`) anywhere in formal/Nodetto/Freehand.lean or formal/Nodetto/Freehand/*.lean (comments and string literals included); only propext, Classical.choice, Quot.sound allowed; no maxHeartbeats above 400000.",
+      "Each plan runs only focused per-plan verification gates; workspace-wide mise run prove, bun run typecheck, bun run lint, mise run verify, and mise run test-cli run at integration.",
+      "noUncheckedIndexedAccess applies to shared packages (packages/ir, packages/core, packages/io, packages/collab); do not run ad-hoc tsc --noUncheckedIndexedAccess over packages/ui-solid, apps/desktop, or unrelated tests.",
+      "Run at most two cargo test or bun test processes at a time. Never leave *.test.ts files under target/ or tmp/. English only, no emojis."
+    ],
+    "designDecisionsAndRationale": [
+      {
+        "decision": "Option A (FH-DESIGN-001): scope the zero-open-statement gate strictly to Nodetto.Freehand (24 required, 0 open) while leaving the 3 pre-existing Nmesh/Overlap baseline open statements untouched.",
+        "rationale": "Explicitly authorized in continuation of session-988 to match targetScope without modifying out-of-scope Nmesh or Overlap modules."
+      },
+      {
+        "decision": "4-wave DAG with parallel Wave 3 (freehand-proofs and freehand-conformance) after Wave 1 (freehand-model) and Wave 2 (freehand-vectors-audit), converging at Wave 4 (freehand-docs).",
+        "rationale": "Keeps every plan small (<= 4 source files, <= 72 lines) while chaining shared Lean/config files (formal/Nodetto/Freehand.lean) and ensuring strictly disjoint non-artifact writePaths in Wave 3."
+      },
+      {
+        "decision": "Extract joinSketchPointRuns in packages/core/src/freehand/eraser.ts using joined.length === 0 instead of i === 0 (finding D8).",
+        "rationale": "Prevents leading empty runs from attaching break: true to the first emitted point and provides a direct named export for conformance testing against Lean joinRuns."
+      },
+      {
+        "decision": "Model phasePreservedDashOffset over scaled dyadic integers (scale = 1024) under B10 single-call exactness bounds and prove a private bridge from Int.tmod to Int.emod.",
+        "rationale": "Ensures exact IEEE-754 parity (including +0, never -0) within B10 bounds and reduces all four dash-phase theorems to clean standard Int.emod lemmas."
+      }
+    ],
+    "intentionalTradeoffs": [
+      "formal/Nodetto/Freehand.lean is edited in Wave 1 (importing Model) and Wave 3 (adding Theorems) rather than simultaneously, chained via Wave 2 so vectors and audit registration are verified before proofs.",
+      "Per-plan gates run focused Lean builds, audit checks, and targeted Bun tests rather than workspace-wide mise run prove/verify, deferring full-workspace checks to integration."
+    ],
+    "supportedEdgeCases": [
+      "All 12 PageKind values x 16 PageMode values (including \"class\" serialized as PageMode.umlClass) and resource vs non-resource element types (B9: draw.sketch=node, draw.freehand=annotation, design.token=resource).",
+      "strokePointRuns and joinRuns with empty input, single point, leading/trailing/consecutive breaks, and leading or interior empty runs (D8).",
+      "phasePreservedDashOffset with zero, negative offsets/shifts, exact negative cycle multiples, dyadic fractions at scale 1024, +0 (never -0) at boundaries, and values near 2^53 - 1 and 2^52 (B10).",
+      "decideSketchErase in whole-stroke mode on over-capacity legacy sketches (> 20000 points via editor.store.loadDocument) and split mode spanning <, =, > max(20000, currentTotal) with atomic rejection.",
+      "decideFreehandErase covering misses, stroke-mode erases, 0-run delete, 1-run update-in-place preserving attached edge.generic referrers, multi-run has-references precedence over capacity, and multi-run splits with original + fresh ID slots."
+    ],
+    "outOfScopeEdgeCases": [
+      "Pre-existing baseline open statements: Nmesh.decodeNmesh_encodeNmesh, Overlap.treeSearch_visits_overlaps, Overlap.overlappingPairs_visits_overlaps.",
+      "Eraser geometry (splitRunByEraser), hit detection, pressure outlines, dash-segment enumeration, container memberIds updates, smoothing/simplification.",
+      "Non-dyadic IEEE-754 rounding, operands or intermediates outside B10 bounds, non-finite sums, cycle <= 0, NaN, and +/-Infinity."
+    ],
+    "sourcePaths": [
+      "design-docs/specs/design-formal-verification.md",
+      "packages/ir/src/types.ts",
+      "packages/ir/src/registry.ts",
+      "packages/core/src/shapes/sketch.ts",
+      "packages/core/src/freehand/eraser.ts",
+      "packages/core/src/freehand/eraser.test.ts",
+      "formal/lakefile.toml",
+      "formal/Nodetto.lean",
+      "formal/scripts/audit.ts",
+      "docs/formal.md"
+    ],
+    "finalVerification": [
+      "mise run prove",
+      "formal/scripts/audit --list",
+      "bun run typecheck",
+      "bun run lint",
+      "mise run verify",
+      "mise run test-cli"
+    ]
+  },
+  "plans": [
+    {
+      "planId": "freehand-model",
+      "planPath": "impl-plans/active/freehand-model.md",
+      "dependsOn": [],
+      "writePaths": [
+        "formal/Nodetto/Freehand/Model.lean",
+        "formal/Nodetto/Freehand/Vectors.lean",
+        "formal/Nodetto/Freehand.lean",
+        "formal/lakefile.toml",
+        "impl-plans/active/freehand-model.md",
+        "impl-plans/progress/freehand-model.md",
+        "tmp/fv-freehand-s990/freehand-model",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "Nodetto.Freehand and vectors-freehand build cleanly with zero errors under mise exec -- lake build.",
+        "vectors-freehand outputs valid JSON with >= 260 cases and >= 20 cases for each of the 7 function groups, with zero forbidden tokens in formal/Nodetto/Freehand.lean and formal/Nodetto/Freehand/*.lean."
+      ],
+      "verification": [
+        "mkdir -p tmp/fv-freehand-s990/freehand-model",
+        "cd formal && mise exec -- lake build Nodetto.Freehand vectors-freehand > ../tmp/fv-freehand-s990/freehand-model/build.log 2>&1",
+        "cd formal && mise exec -- lake exe vectors-freehand > ../tmp/fv-freehand-s990/freehand-model/vectors-preview.json",
+        "bun -e 'const d=JSON.parse(require(\"fs\").readFileSync(\"tmp/fv-freehand-s990/freehand-model/vectors-preview.json\",\"utf8\")); const c=new Map(); for (const x of d.cases) c.set(x.fn,(c.get(x.fn)||0)+1); console.log(d.cases.length, Object.fromEntries(c)); if (d.cases.length<260) process.exit(1); for (const fn of [\"pageModeOf\",\"pageAccepts\",\"strokePointRuns\",\"joinRuns\",\"phasePreservedDashOffset\",\"decideSketchErase\",\"decideFreehandErase\"]) if ((c.get(fn)||0)<20) process.exit(1);' > tmp/fv-freehand-s990/freehand-model/counts.log 2>&1",
+        "sh -c '! grep -rnE \"\\b(sorry|admit|axiom|native_decide|unsafe|partial|opaque|implemented_by|extern|skipKernelTC)\\b|#exit\" formal/Nodetto/Freehand.lean formal/Nodetto/Freehand'"
+      ]
+    },
+    {
+      "planId": "freehand-vectors-audit",
+      "planPath": "impl-plans/active/freehand-vectors-audit.md",
+      "dependsOn": [
+        "freehand-model"
+      ],
+      "writePaths": [
+        "formal/scripts/audit.ts",
+        "formal/vectors/freehand.json",
+        "impl-plans/active/freehand-vectors-audit.md",
+        "impl-plans/progress/freehand-vectors-audit.md",
+        "tmp/fv-freehand-s990/freehand-vectors-audit",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "formal/scripts/audit --list exits 0 with 24 Freehand required, 0 Freehand open, and required 99, open 3 (only the 3 baseline open rows).",
+        "formal/scripts/audit --module Freehand --vectors exits 0 (token scan: ok, build: ok, vectors Freehand: ok, audit: ok).",
+        "bunx biome check formal/scripts/audit.ts exits 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/fv-freehand-s990/freehand-vectors-audit",
+        "cd formal && mise exec -- lake exe vectors-freehand > vectors/freehand.json",
+        "formal/scripts/audit --list > tmp/fv-freehand-s990/freehand-vectors-audit/audit-list.log 2>&1",
+        "test \"$(grep -c '^Freehand required ' tmp/fv-freehand-s990/freehand-vectors-audit/audit-list.log)\" -eq 24 && test \"$(grep -c '^Freehand open ' tmp/fv-freehand-s990/freehand-vectors-audit/audit-list.log)\" -eq 0 && grep -q '^required 99, open 3$' tmp/fv-freehand-s990/freehand-vectors-audit/audit-list.log",
+        "formal/scripts/audit --module Freehand --vectors > tmp/fv-freehand-s990/freehand-vectors-audit/audit-vectors.log 2>&1 && grep -q 'audit: ok' tmp/fv-freehand-s990/freehand-vectors-audit/audit-vectors.log",
+        "bunx biome check formal/scripts/audit.ts > tmp/fv-freehand-s990/freehand-vectors-audit/biome.log 2>&1"
+      ]
+    },
+    {
+      "planId": "freehand-proofs",
+      "planPath": "impl-plans/active/freehand-proofs.md",
+      "dependsOn": [
+        "freehand-vectors-audit"
+      ],
+      "writePaths": [
+        "formal/Nodetto/Freehand/Theorems.lean",
+        "formal/Nodetto/Freehand.lean",
+        "impl-plans/active/freehand-proofs.md",
+        "impl-plans/progress/freehand-proofs.md",
+        "tmp/fv-freehand-s990/freehand-proofs",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "Nodetto.Freehand builds cleanly via mise exec -- lake build Nodetto.Freehand.",
+        "formal/scripts/audit --module Freehand --theorem <all 24 names> exits 0 with token scan: ok, build: ok, statements Freehand: ok, audit: ok (verifying exact signature match against design Section 6.10 and allowed axioms only)."
+      ],
+      "verification": [
+        "mkdir -p tmp/fv-freehand-s990/freehand-proofs",
+        "cd formal && mise exec -- lake build Nodetto.Freehand > ../tmp/fv-freehand-s990/freehand-proofs/build.log 2>&1",
+        "formal/scripts/audit --module Freehand --theorem pageModeOf_freehand_default pageModeOf_freehand_selectable pageModeOf_cad3d_locked pageModeOf_non_cad3d_never_cad3d freehand_shapes_accepted_non_cad3d freehand_shapes_rejected_on_cad3d freehand_page_rejects_cad strokePointRuns_flatten strokePointRuns_total_points strokePointRuns_nonempty strokePointRuns_joinRuns joinRuns_no_leading_break phasePreservedDashOffset_bounds phasePreservedDashOffset_compose phasePreservedDashOffset_zero_shift phasePreservedDashOffset_cycle_multiple sketchErase_wholeStroke_always_allowed sketchErase_split_succeeds_iff sketchErase_split_rejects_atomic freehandErase_zero_runs_deletes freehandErase_one_run_updates_in_place freehandErase_multi_run_refs_rejects_atomic freehandErase_multi_run_no_refs_splits freehandErase_split_run_slots > tmp/fv-freehand-s990/freehand-proofs/audit-theorems.log 2>&1 && grep -q 'audit: ok' tmp/fv-freehand-s990/freehand-proofs/audit-theorems.log"
+      ]
+    },
+    {
+      "planId": "freehand-conformance",
+      "planPath": "impl-plans/active/freehand-conformance.md",
+      "dependsOn": [
+        "freehand-vectors-audit"
+      ],
+      "writePaths": [
+        "packages/core/src/freehand/eraser.ts",
+        "packages/core/src/freehand/eraser.test.ts",
+        "packages/core/src/freehand/freehand.formal.test.ts",
+        "impl-plans/active/freehand-conformance.md",
+        "impl-plans/progress/freehand-conformance.md",
+        "tmp/fv-freehand-s990/freehand-conformance",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "packages/core/src/freehand/eraser.ts exports joinSketchPointRuns using joined.length === 0, called by planSketchElement.",
+        "bun test packages/core/src/freehand/freehand.formal.test.ts packages/core/src/freehand/eraser.test.ts passes with 0 failures and 0 skips.",
+        "bunx biome check packages/core/src/freehand/eraser.ts packages/core/src/freehand/eraser.test.ts packages/core/src/freehand/freehand.formal.test.ts exits 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/fv-freehand-s990/freehand-conformance",
+        "bun test packages/core/src/freehand/freehand.formal.test.ts packages/core/src/freehand/eraser.test.ts > tmp/fv-freehand-s990/freehand-conformance/test.log 2>&1",
+        "bunx biome check packages/core/src/freehand/eraser.ts packages/core/src/freehand/eraser.test.ts packages/core/src/freehand/freehand.formal.test.ts > tmp/fv-freehand-s990/freehand-conformance/biome.log 2>&1"
+      ]
+    },
+    {
+      "planId": "freehand-docs",
+      "planPath": "impl-plans/active/freehand-docs.md",
+      "dependsOn": [
+        "freehand-proofs",
+        "freehand-conformance"
+      ],
+      "writePaths": [
+        "formal/Nodetto.lean",
+        "docs/formal.md",
+        "impl-plans/active/freehand-docs.md",
+        "impl-plans/progress/freehand-docs.md",
+        "tmp/fv-freehand-s990/freehand-docs",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "formal/Nodetto.lean imports Nodetto.Freehand alongside the existing 9 modules (10 imports total).",
+        "docs/formal.md lists all 24 Nodetto.Freehand theorems (>= 102 statement table rows total), B9, B10, D8, Freehand out-of-model items, and retains the exact 3 baseline entries under ## Open.",
+        "formal/scripts/audit --list exits 0 with 24 Freehand required, 0 Freehand open, and required 99, open 3 (only the 3 named baseline open statements).",
+        "bun test packages/core/src/freehand/freehand.formal.test.ts exits 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/fv-freehand-s990/freehand-docs",
+        "formal/scripts/audit --list > tmp/fv-freehand-s990/freehand-docs/audit-list.log 2>&1",
+        "test \"$(grep -c '^Freehand required ' tmp/fv-freehand-s990/freehand-docs/audit-list.log)\" -eq 24 && test \"$(grep -c '^Freehand open ' tmp/fv-freehand-s990/freehand-docs/audit-list.log)\" -eq 0 && grep -q '^required 99, open 3$' tmp/fv-freehand-s990/freehand-docs/audit-list.log",
+        "bun test packages/core/src/freehand/freehand.formal.test.ts > tmp/fv-freehand-s990/freehand-docs/conformance.log 2>&1",
+        "grep -q '^import Nodetto.Freehand$' formal/Nodetto.lean && test \"$(grep -c '^| `' docs/formal.md)\" -ge 102",
+        "sh -c 'for t in B9 B10 D8 joinSketchPointRuns phasePreservedDashOffset_compose freehandErase_split_run_slots decodeNmesh_encodeNmesh treeSearch_visits_overlaps overlappingPairs_visits_overlaps; do grep -q \"$t\" docs/formal.md || exit 1; done'"
+      ]
+    }
+  ]
+}
