@@ -8,7 +8,7 @@ import {
   groupOf,
   pasteSelectionStyle,
 } from "@nodetto/core";
-import { canUseTool, Tool, type ToolKind } from "../tools.ts";
+import { canUseTool, isFreehandTool, Tool, type ToolKind } from "../tools.ts";
 import { isShapeEntryEnabled } from "../page-kind-ui.ts";
 import {
   copyTableRange,
@@ -17,6 +17,7 @@ import {
 } from "../table-sheet/clipboard.ts";
 import { handleTableSheetKey } from "../table-sheet/keyboard.ts";
 import { readTableSheet } from "@nodetto/core";
+import { freehandUiState } from "../freehand-state.ts";
 import type { CircuitTools } from "./circuit.ts";
 import type { ContextMenus } from "./context-menu.ts";
 import type { InteractionContext } from "./context.ts";
@@ -32,6 +33,11 @@ export const NUDGE_COALESCE_MS = 500;
 
 /** Tool letters from the keyboard map (design section 5). */
 const TOOL_KEYS: Readonly<Record<string, ToolKind>> = {
+  p: Tool.Freehand,
+  m: Tool.FreehandMarker,
+  k: Tool.FreehandHighlighter,
+  e: Tool.FreehandEraser,
+  s: Tool.FreehandBox,
   v: "select",
   h: "hand",
   r: "geo:rect",
@@ -146,6 +152,11 @@ export function createKeyboardHandlers(
       // started rather than being committed wherever the pointer happens to
       // be. The pointer is still down, so it keeps ownership until it lifts.
       cancelGesture();
+      return;
+    }
+    if (freehandUiState(editor).activeSketchId() !== null) {
+      freehandUiState(editor).setActiveSketchId(null);
+      options.setTool(Tool.Select);
       return;
     }
     const ids = [...editor.selection.ids()];
@@ -432,6 +443,8 @@ export function createKeyboardHandlers(
         const page = editor.store.getPage(editor.currentPageId);
         if (!canUseTool(tool, editor.readOnly || !isShapeEntryEnabled(page)))
           return;
+        if (!isFreehandTool(tool))
+          freehandUiState(editor).setActiveSketchId(null);
         options.setTool(tool);
       }
     }

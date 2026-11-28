@@ -447,7 +447,9 @@ export {
   type PressureStrokeOutline,
   type PressureStrokeSample,
 } from "./pressure-stroke.ts";
-export { FreehandGesture } from "./freehand-gesture.ts";
+export * from "./freehand/actions.ts";
+export * from "./freehand/eraser.ts";
+export * from "./freehand-gesture.ts";
 export { inspectDesign } from "./handoff.ts";
 export {
   generateInterfaceCode,

@@ -83,6 +83,8 @@ export interface VisualUnitDeps {
   readonly scene: SceneSignals;
   /** True when the view is zoomed out too far for fine content to read. */
   readonly lowDetail?: Accessor<boolean>;
+  readonly canvasMode: Accessor<"light" | "dark">;
+  readonly activeSketchId: Accessor<ElementId | null>;
 }
 
 export interface VisualUnitRenderer {
@@ -281,6 +283,8 @@ export function createVisualUnitRenderer(
               element={element()}
               box={bounds()}
               selected={isSelected(id)}
+              canvasMode={deps.canvasMode()}
+              activeSketchId={deps.activeSketchId}
               pcbHidden={() => pcbHiddenLayers(props.editor.currentPageId)}
               showLayoutGrids
               lowDetail={deps.lowDetail?.() ?? false}

@@ -58,9 +58,51 @@ with their pre-archive `planPath` values; s864 was the final dispatch, and
 s861 and s863 must not be dispatched again. The AI capture audit round-2
 manifest `car2-r2b-dispatch.json` also stays in `active/` with its
 pre-archive `planPath` values and must not be dispatched again; it replaced
-`car2-r2-dispatch.json`, which was removed.
+`car2-r2-dispatch.json`, which was removed. The freehand manifests
+`freehand-s983-dispatch.json`, `freehand-s984-dispatch.json`,
+`freehand-s985-dispatch.json`, `freehand-s986-dispatch.json` and
+`freehand-s987-dispatch.json` also stay in `active/` with their pre-archive
+`planPath` values; `freehand-s987-dispatch.json` was the final dispatch, and
+none of them must be dispatched again.
 
 ## Completed
+
+### Freehand drawing (freehand-s983..s987)
+
+Freehand mode (`pageKind: "freehand"`, `mode: "freehand"` on any non-`cad3d`
+page), upgraded freehand tools (Pen, Marker, Highlighter, whole-stroke and
+partial-split Eraser), and the multi-stroke Freehand write box (`draw.sketch`,
+available across all 15 non-`cad3d` modes and excluded on `cad3d`) are
+implemented on `feat/freehand-mode` (issue reference
+`feat/freehand-mode#final-3-plans-s987`). See the
+[design](../design-docs/specs/design-freehand.md) and the
+[user guide](../docs/freehand.md). Evidence for the final three plans is under
+`tmp/freehand-s987/<planId>/`.
+
+| Plan | Scope |
+| --- | --- |
+| [freehand-01-ir](completed/freehand-01-ir.md) | `freehand` page kind/mode, additive `draw.freehand` fields, `draw.sketch` schema and validation |
+| [freehand-02-io-jsonl](completed/freehand-02-io-jsonl.md) | Canonical `freehand.jsonl` fixture, D2 omission warning and roundtrip tests |
+| [freehand-03-core-algo](completed/freehand-03-core-algo.md) | Brush presets, theme palettes, O(N) smoothing/simplification and shared pressure geometry |
+| [freehand-04a-core-tools](completed/freehand-04a-core-tools.md) | Freehand tool enum entries, `FREEHAND_TOOLS` and shape catalogue listing |
+| [freehand-04b-core-sketch](completed/freehand-04b-core-sketch.md) | `draw.sketch` shape util, immutable 320x220 viewBox, pad pattern spec, rotation and label editing |
+| [freehand-05-core-eraser](completed/freehand-05-core-eraser.md) | Superseded monolithic eraser plan (split into `05a`, `05b` and `05c`) |
+| [freehand-05a-eraser-caps-dash](completed/freehand-05a-eraser-caps-dash.md) | Cap-aware uniform solid splitting and bounded modular dashed splitting |
+| [freehand-05b-eraser-pressure](completed/freehand-05b-eraser-pressure.md) | O(N) even-odd painted-region gating and variable-width pressure outline hit-testing/splitting |
+| [freehand-05c-eraser-planner](completed/freehand-05c-eraser-planner.md) | `planEraseSegment`, AABB early reject, sketch mapping, reference safety and capacity preflight |
+| [freehand-06-core-actions](completed/freehand-06-core-actions.md) | Preflighted clear, explode, flatten and pack helpers in `packages/core/src/freehand/actions.ts` |
+| [freehand-07-svg-export](completed/freehand-07-svg-export.md) | `canvasMode`-aware `draw.freehand` and `draw.sketch` SVG export with O(1) `<pattern>` pads |
+| [freehand-08-ui-workspaces](completed/freehand-08-ui-workspaces.md) | `freehand` workspace, palette/search across all 15 non-`cad3d` modes and `cad3d` exclusion |
+| [freehand-09-core-gesture-collab](completed/freehand-09-core-gesture-collab.md) | Brush-aware `FreehandGesture` opacity persistence, collaboration-safe staged `FreehandEraserGesture`, core exports and two-client Yjs convergence |
+| [freehand-10-desktop-export-theme](completed/freehand-10-desktop-export-theme.md) | Desktop export dialog `canvasMode` forwarding to `rasterExportSnapshot` |
+| [freehand-11-cli-commands](completed/freehand-11-cli-commands.md) | CLI `types`, `shapes`, `draw`, `edit`, `export --theme light|dark` and `capture --theme light|dark` |
+| [freehand-12-ui-views-toolbar](completed/freehand-12-ui-views-toolbar.md) | `freehand-state.ts`, `FreehandToolbar`, `SketchView`, upgraded `FreehandView` and `ShapeView` dispatch |
+| [freehand-13-ui-inspector](completed/freehand-13-ui-inspector.md) | `SketchSection`, `StrokeSection` brush preset/pack actions and `Inspector` wiring |
+| [freehand-14-cli-parity-docs](completed/freehand-14-cli-parity-docs.md) | Bun vs. native Rust CLI parity suite (`apps/cli/src/native-parity/freehand.test.ts`), `docs/freehand.md` and `README.md` |
+| [freehand-15a-ui-toolbar-pages](completed/freehand-15a-ui-toolbar-pages.md) | Non-CAD toolbar freehand menu, contextual `FreehandToolbar` mount and New freehand page action |
+| [freehand-15b-ui-canvas-input](completed/freehand-15b-ui-canvas-input.md) | Canvas `canvasMode`/`activeSketchId` propagation, `FreehandInput` focus handoff and staged eraser preview, double-click, shortcuts, Space-hold tool switch and 3-tier Escape precedence |
+
+Integration review accepted the combined tree in session 987 (`freehand-09-core-gesture-collab`, `freehand-15b-ui-canvas-input`, and `freehand-14-cli-parity-docs` passed formal, test-integrity, adversarial, and integration reviews). There is no browser E2E suite in this repository; Solid UI canvas interactions are covered by Happy-DOM tests (`packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx` and `packages/ui-solid/src/freehand-ui.test.ts`). Pre-existing baseline failures outside session-987 scope (`apps/cli/src/ai-commands.test.ts:342` and `packages/ui-solid/src/viewer-actions.test.ts:72`) remain tracked.
 
 ### 3D CAD pages
 

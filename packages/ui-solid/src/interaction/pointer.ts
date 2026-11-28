@@ -4,17 +4,26 @@
 
 import {
   ancestorChain,
+  boxCenter,
+  rotatePoint,
+  SKETCH_HEADER_HEIGHT,
   normalizeBox,
   outermostGroupOf,
   tableSheetLayout,
 } from "@nodetto/core";
 import type { ElementId } from "@nodetto/ir";
-import { Tool, creationFor, isConnectorTool } from "../tools.ts";
+import {
+  Tool,
+  creationFor,
+  isConnectorTool,
+  isFreehandTool,
+} from "../tools.ts";
 import { tableSheetCellClick } from "../table-sheet/selection.ts";
 import {
   beginTableSheetResize,
   tableSheetRegionAt,
 } from "../table-sheet/resize.ts";
+import { freehandUiState } from "../freehand-state.ts";
 import type { CircuitTools } from "./circuit.ts";
 import type { ConnectorGestures } from "./connectors.ts";
 import type { ContextMenus } from "./context-menu.ts";
@@ -516,6 +525,30 @@ export function createPointerHandlers(
     )
       return;
     const box = editor.getBounds(hit);
+    if (
+      element?.type === "draw.sketch" &&
+      box &&
+      !editor.createShapeContext().isLocked?.(hit)
+    ) {
+      const local = rotatePoint(
+        point,
+        boxCenter(box),
+        -(element.visual.rotation ?? 0),
+      );
+      const label = (element.semantic as { label?: unknown } | undefined)
+        ?.label;
+      if (
+        typeof label === "string" &&
+        label &&
+        local.y - box.y <= SKETCH_HEADER_HEIGHT
+      ) {
+        options.onEditRequest?.(hit, "title");
+      } else {
+        freehandUiState(editor).setActiveSketchId(hit);
+        if (!isFreehandTool(options.tool())) options.setTool(Tool.Freehand);
+      }
+      return;
+    }
     const region = element && box ? editRegionAt(element, box, point) : "body";
     options.onEditRequest?.(hit, region);
   };

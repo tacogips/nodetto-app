@@ -1,6 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import type { Document, Element, Page } from "@nodetto/ir";
+import { appendSketchStroke, FreehandEraserGesture } from "@nodetto/core";
+import {
+  validateDocument,
+  type Document,
+  type Element,
+  type Page,
+} from "@nodetto/ir";
+import { parseDocument, serializeDocument } from "@nodetto/io";
 import * as Y from "yjs";
+import {
+  elementIn,
+  expectConverged,
+  peer,
+  Wire,
+} from "./binding-test-helpers.ts";
 import { syncElementToY, syncPageToY } from "./diff.ts";
 import {
   elementOf,
@@ -336,4 +349,231 @@ describe("syncPageToY", () => {
     expect(fixture.writes).toEqual(["name:update"]);
     expect(fixture.map.get("future")).toBe(1);
   });
+});
+
+for (const remoteDelivery of [false, true]) {
+  test(`staged eraser cancels ${remoteDelivery ? "on remote delivery" : "before peer delivery"}`, () => {
+    const base = freeformDocument();
+    const sketch: Element = {
+      id: "sketch",
+      page: "p1",
+      type: "draw.sketch",
+      index: "a9",
+      visual: { x: 0, y: 0, width: 100, height: 100 },
+      semantic: {
+        viewBoxWidth: 100,
+        viewBoxHeight: 100,
+        strokes: [
+          {
+            id: "original",
+            points: [
+              { x: 0, y: 50 },
+              { x: 100, y: 50 },
+            ],
+          },
+        ],
+      },
+    };
+    const wire = new Wire();
+    const a = peer(wire, { ...base, elements: [sketch] });
+    a.binding.attach();
+    const b = peer(wire);
+    wire.flush();
+    b.binding.attach();
+    wire.flush();
+    const gesture = new FreehandEraserGesture(
+      a.editor,
+      () => {},
+      () => ({ mode: "partial", radius: 3 }),
+    );
+    expect(gesture.start(1, { x: 50, y: 40 })).toBe(true);
+    gesture.move(1, { x: 50, y: 60 });
+    expect(gesture.active).toBe(true);
+    expect(
+      appendSketchStroke(b.editor, "sketch", {
+        id: "peer-stroke",
+        points: [
+          { x: 0, y: 20 },
+          { x: 100, y: 20 },
+        ],
+      }).ok,
+    ).toBe(true);
+    if (!remoteDelivery) expect(gesture.cancel()).toBe(true);
+    wire.flush();
+    expect(gesture.active).toBe(false);
+    gesture.finish(1, { x: 50, y: 60 });
+    expect(gesture.cancel()).toBe(false);
+    expect(a.editor.canUndo()).toBe(false);
+    expectConverged(a, b, wire);
+    expect(
+      (
+        elementIn(a, "sketch").semantic as {
+          strokes: { id: string; points: unknown[] }[];
+        }
+      ).strokes.map((s) => [s.id, s.points.length]),
+    ).toEqual([
+      ["original", 2],
+      ["peer-stroke", 2],
+    ]);
+    gesture.dispose();
+  });
+}
+
+test("concurrent independent sketch appends converge", () => {
+  const base = freeformDocument();
+  const sketch: Element = {
+    id: "sketch",
+    page: "p1",
+    type: "draw.sketch",
+    index: "a9",
+    visual: { x: 0, y: 0, width: 100, height: 100 },
+    semantic: { viewBoxWidth: 100, viewBoxHeight: 100, strokes: [] },
+  };
+  const wire = new Wire();
+  const a = peer(wire, { ...base, elements: [sketch] });
+  a.binding.attach();
+  const b = peer(wire);
+  wire.flush();
+  b.binding.attach();
+  wire.flush();
+  for (const [client, id] of [
+    [a, "stroke-a"],
+    [b, "stroke-b"],
+  ] as const)
+    expect(
+      appendSketchStroke(client.editor, "sketch", {
+        id,
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 10 },
+        ],
+      }).ok,
+    ).toBe(true);
+  wire.flush();
+  expectConverged(a, b, wire);
+  expect(
+    (elementIn(a, "sketch").semantic as { strokes: { id: string }[] }).strokes
+      .map((s) => s.id)
+      .sort(),
+  ).toEqual(["stroke-a", "stroke-b"]);
+});
+
+test("competing cuts of one stroke converge under its existing identity", () => {
+  const base = freeformDocument();
+  const sketch: Element = {
+    id: "sketch",
+    page: "p1",
+    type: "draw.sketch",
+    index: "a9",
+    visual: { x: 0, y: 0, width: 100, height: 100 },
+    semantic: {
+      viewBoxWidth: 100,
+      viewBoxHeight: 100,
+      strokes: [
+        {
+          id: "stroke",
+          points: [
+            { x: 0, y: 50 },
+            { x: 100, y: 50 },
+          ],
+        },
+      ],
+    },
+  };
+  const wire = new Wire();
+  const a = peer(wire, { ...base, elements: [sketch] });
+  a.binding.attach();
+  const b = peer(wire);
+  wire.flush();
+  b.binding.attach();
+  wire.flush();
+  for (const [client, x] of [
+    [a, 25],
+    [b, 75],
+  ] as const) {
+    const gesture = new FreehandEraserGesture(
+      client.editor,
+      () => {},
+      () => ({ mode: "partial", radius: 3 }),
+    );
+    gesture.start(1, { x, y: 40 });
+    gesture.finish(1, { x, y: 60 });
+    gesture.dispose();
+  }
+  wire.flush();
+  expectConverged(a, b, wire);
+  const strokes = (
+    elementIn(a, "sketch").semantic as {
+      strokes: { id: string; points: { break?: boolean }[] }[];
+    }
+  ).strokes;
+  expect(strokes).toHaveLength(1);
+  expect(strokes[0]?.id).toBe("stroke");
+  expect(strokes[0]?.points.some((p) => p.break)).toBe(true);
+});
+
+test("concurrent boundary appends preserve over-capacity ink and roundtrip", () => {
+  const base = freeformDocument();
+  const strokes = Array.from({ length: 511 }, (_, i) => ({
+    id: `base-${i}`,
+    points: Array.from({ length: i === 0 ? 18978 : 2 }, (_, j) => ({
+      x: j,
+      y: i,
+    })),
+  }));
+  const sketch: Element = {
+    id: "sketch",
+    page: "p1",
+    type: "draw.sketch",
+    index: "a9",
+    visual: { x: 0, y: 0, width: 100, height: 100 },
+    semantic: { viewBoxWidth: 100, viewBoxHeight: 100, strokes },
+  };
+  const wire = new Wire();
+  const a = peer(wire, { ...base, elements: [sketch] });
+  a.binding.attach();
+  const b = peer(wire);
+  wire.flush();
+  b.binding.attach();
+  wire.flush();
+  for (const [client, id] of [
+    [a, "extra-a"],
+    [b, "extra-b"],
+  ] as const)
+    expect(
+      appendSketchStroke(client.editor, "sketch", {
+        id,
+        points: [
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+        ],
+      }).ok,
+    ).toBe(true);
+  wire.flush();
+  expectConverged(a, b, wire);
+  const merged = a.editor.getSnapshot();
+  const mergedStrokes = (
+    elementIn(a, "sketch").semantic as { strokes: { points: unknown[] }[] }
+  ).strokes;
+  expect(mergedStrokes).toHaveLength(513);
+  expect(
+    mergedStrokes.reduce((sum, stroke) => sum + stroke.points.length, 0),
+  ).toBe(20002);
+  const diagnostics = validateDocument(merged);
+  expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  expect(
+    diagnostics.some(
+      (d) => d.code === "sketch.capacityExceeded" && d.severity === "warning",
+    ),
+  ).toBe(true);
+  expect(parseDocument(serializeDocument(merged))).toEqual(merged);
+  expect(
+    appendSketchStroke(a.editor, "sketch", {
+      id: "rejected",
+      points: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+    }),
+  ).toMatchObject({ ok: false, code: "capacity-exceeded" });
 });

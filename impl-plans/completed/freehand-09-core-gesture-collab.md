@@ -123,3 +123,5 @@ Non-goals:
 ## Progress
 
 Implementation complete pending formal review and integration. Gesture and isolated staged eraser APIs, exports, local undo and opacity tests, and five two-client collaboration cases are implemented. Fresh-read and post-edit hashes, per-edit intentions, and verification logs are recorded under `tmp/freehand-s987/freehand-09-core-gesture-collab/`. The focused Biome gate passed and the Bun gate passed 37 tests with zero failures; complete final logs are recorded there. Repository-wide typecheck is an integration gate; an initial run reported the downstream `FreehandInput.tsx` boolean callback adaptation, owned by plan 15b. Formal review, integration, and final completion records remain downstream.
+
+Round-1 retry: the focused gate passed with 37 tests and zero failures; Biome checked four files without issues. The complete log is `tmp/freehand-s987/freehand-09-core-gesture-collab/verification-retry-final.log`, and fresh SHA-256 source hashes are in `tmp/freehand-s987/freehand-09-core-gesture-collab/source-hashes-retry.txt`. The implementation acceptance criteria are satisfied; formal reviews and integration remain downstream.

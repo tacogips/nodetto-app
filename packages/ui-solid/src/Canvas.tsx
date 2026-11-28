@@ -46,6 +46,7 @@ import {
   type JSX,
   lazy,
   onCleanup,
+  on,
   onMount,
   Show,
   Suspense,
@@ -76,7 +77,8 @@ import { BreadboardOverlay } from "./BreadboardOverlay.tsx";
 import { PcbOverlay } from "./PcbOverlay.tsx";
 import { PcbLayersPanel } from "./PcbLayersPanel.tsx";
 import { pcbHiddenLayers } from "./pcb-state.ts";
-import type { ToolKind } from "./tools.ts";
+import { isFreehandTool, Tool, type ToolKind } from "./tools.ts";
+import { freehandUiState } from "./freehand-state.ts";
 import { ConnectorEditHandles } from "./canvas/ConnectorEditHandles.tsx";
 import { EditHandles } from "./canvas/EditHandles.tsx";
 import { GRID_SPACING, isConnector } from "./canvas/geometry.ts";
@@ -263,6 +265,31 @@ function DiagramCanvas(
     onContextMenu: (at, hit) => props.onContextMenu?.(at, hit),
   });
 
+  let beforeSpace: ToolKind | undefined;
+  createEffect(
+    on(
+      () => props.tool,
+      (next, previous) => {
+        if (next === Tool.Hand && interaction.temporaryHand()) {
+          beforeSpace = previous;
+          return;
+        }
+        if (
+          previous === Tool.Hand &&
+          next === beforeSpace &&
+          !interaction.temporaryHand()
+        ) {
+          beforeSpace = undefined;
+          return;
+        }
+        beforeSpace = undefined;
+        if (!isFreehandTool(next))
+          freehandUiState(props.editor).setActiveSketchId(null);
+      },
+      { defer: true },
+    ),
+  );
+
   createEffect(() => {
     const drop = props.takeDrop();
     const bounds = container?.getBoundingClientRect();
@@ -324,6 +351,12 @@ function DiagramCanvas(
     signals.rev();
     return (
       props.editor.store.getPage(props.editor.currentPageId)?.kind === "pcb"
+    );
+  });
+  const isCadPage = createMemo(() => {
+    signals.rev();
+    return (
+      props.editor.store.getPage(props.editor.currentPageId)?.kind === "cad3d"
     );
   });
   const canvasMode = createMemo(() => {
@@ -434,6 +467,8 @@ function DiagramCanvas(
     isSelected,
     scene: signals.scene,
     lowDetail,
+    canvasMode,
+    activeSketchId: freehandUiState(props.editor).activeSketchId,
   });
 
   return (
@@ -629,8 +664,22 @@ function DiagramCanvas(
       <Show when={isPcbPage()}>
         <PcbLayersPanel editor={props.editor} revision={signals.rev} />
       </Show>
-      <Show when={!readOnly() && props.tool === "draw.freehand"}>
-        <FreehandInput editor={props.editor} />
+      <Show
+        when={
+          !readOnly() &&
+          !isCadPage() &&
+          (isFreehandTool(props.tool) ||
+            freehandUiState(props.editor).activeSketchId() !== null)
+        }
+      >
+        <FreehandInput
+          editor={props.editor}
+          tool={props.tool}
+          onToolChange={props.onToolChange}
+          canvasMode={canvasMode()}
+          temporaryHand={interaction.temporaryHand()}
+          onFocusCanvas={() => container?.focus()}
+        />
       </Show>
       <Show when={props.showRulers !== false}>
         <Suspense>

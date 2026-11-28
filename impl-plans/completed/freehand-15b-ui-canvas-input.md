@@ -91,4 +91,6 @@ Non-goals:
 
 ## Progress
 
-Pending (session 987). Before editing, record fresh-read `git hash-object` for each owned file; after editing, record post-edit hashes, verification command, exit status, and pass/fail counts.
+Implemented: canvas theme and active-sketch propagation, focus-aware ink and staged eraser input, double-click entry, non-ink tool exit, Space handling, shortcut routing, and Escape precedence. Added browser interaction coverage in both themes and the required emitter ownership entries.
+
+Focused verification: the command in Verification exited 0 (Biome: 8 files, no issues; Bun: 22 passed, 0 failed). Complete log: `tmp/freehand-s987/freehand-15b-ui-canvas-input/verification-final-3.log`. Pre- and post-edit hashes and per-edit intentions are in `tmp/freehand-s987/freehand-15b-ui-canvas-input/`. Formal review and workspace-wide integration gates remain assigned to subsequent workflow steps.

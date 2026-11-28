@@ -24,6 +24,8 @@ associations.
 - **Diagrams**: ER diagrams with PostgreSQL, MySQL and SQLite DDL export, UML
   class, component and use-case diagrams, sequence diagrams, state machines,
   flowcharts and BPMN operation flows. See [Editing diagrams](docs/editing.md).
+- **Freehand drawing**: sketch with ink and Freehand write boxes. See
+  [Freehand drawing](docs/freehand.md).
 - **Spreadsheet tables**: create and edit typed grids with headers and cell
   data, paste TSV from spreadsheets, and build tables from CSV/TSV with the
   CLI. See [Spreadsheet tables](docs/editing.md#spreadsheet-tables).
