@@ -1,6 +1,6 @@
 # freehand-14-cli-parity-docs — Native CLI Parity Test and Freehand User Documentation
 
-- Wave: 1 (session 987 final 3 plans; parallel with `freehand-09-core-gesture-collab`) | `dependsOn`: none (accepted prerequisites `freehand-02-io-jsonl` and `freehand-11-cli-commands` landed at `7b486d5`; `freehand-15b-ui-canvas-input` remains in Wave 2 depending on `freehand-09-core-gesture-collab`) | Design: `design-docs/specs/design-freehand.md` (Sections 7 step 3, 8, 9 Slice 8) + Step 2/3/5 accepted clarifications `FH-S987-WAVE1-CLI-READ`, `FH-S987-PARITY-CONNECT-ID`, `FH-S987-PARITY-RANDOM-INDEX`, `FH-S987-PARITY-BINARY-CWD`
+- Wave: 2 (session 987 final 3 plans; parallel with `freehand-15b-ui-canvas-input` after round 1 amendment) | `dependsOn`: `freehand-09-core-gesture-collab` (accepted prerequisites `freehand-02-io-jsonl` and `freehand-11-cli-commands` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 7 step 3, 8, 9 Slice 8) + Step 2/3/5 accepted clarifications `FH-S987-WAVE1-CLI-READ`, `FH-S987-PARITY-CONNECT-ID`, `FH-S987-PARITY-RANDOM-INDEX`, `FH-S987-PARITY-BINARY-CWD`, `FH-S987-AMEND-R1-WAVE2-ORDER`
 - Owned source/tests: `apps/cli/src/native-parity/freehand.test.ts` (new), `docs/freehand.md` (new), `README.md`
 - Plan file: `impl-plans/active/freehand-14-cli-parity-docs.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -8,9 +8,9 @@
 
 Verify byte/stdout/stderr/exit-code/RGBA parity between the Bun CLI and the native Rust CLI (`nodetto-cli`, Boa embedded engine + `resvg`) for freehand pages, upgraded `draw.freehand`, and `draw.sketch` across light and dark themes, and document the feature in `docs/freehand.md` and `README.md`.
 
-Wave 1 execution & verification ordering (`FH-S987-WAVE1-CLI-READ`):
-- Author `apps/cli/src/native-parity/freehand.test.ts`, `docs/freehand.md`, and `README.md` in Wave 1 in parallel with `freehand-09-core-gesture-collab` (disjoint `writePaths`, zero plan-level `dependsOn` edge).
-- Because `apps/cli/native/build.rs` invokes `apps/cli/scripts/build-engine.ts` importing `@nodetto/core` (`packages/core/src/index.ts`), pin the native CLI build (`CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/freehand-14 cargo build --release -p nodetto-cli`) and Bun vs. native parity verification (`NODETTO_CLI_TEST_BINARY=target/freehand-14/release/nodetto-cli bun test apps/cli/src/native-parity/freehand.test.ts`) to one stable shared-core revision by scheduling that verification AFTER `freehand-09-core-gesture-collab` finishes writing its `packages/core/src` files (`packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`). Retain the isolated `CARGO_TARGET_DIR=target/freehand-14` and final integration rebuild (`mise run test-cli`).
+Wave 2 execution & shared-core ordering (`FH-S987-WAVE1-CLI-READ`, `FH-S987-AMEND-R1-WAVE2-ORDER`):
+- Scheduled in Wave 2 with `dependsOn: ["freehand-09-core-gesture-collab"]` (running in parallel with Wave 2 plan `freehand-15b-ui-canvas-input`, with strictly disjoint `writePaths`).
+- Because Wave 1 completes and checkpoints `freehand-09-core-gesture-collab` before Wave 2 dispatches, `packages/core/src/freehand-gesture.ts` and `packages/core/src/index.ts` are guaranteed settled before `apps/cli/native/build.rs` -> `apps/cli/scripts/build-engine.ts` bundles `@nodetto/core` and before `apps/cli/src/native-parity/freehand.test.ts` executes. Retain the isolated `CARGO_TARGET_DIR=target/freehand-14` and final integration rebuild (`mise run test-cli`).
 
 Non-goals:
 - Do NOT modify Rust crate source unless a real parity bug appears (report via scope amendment if needed).
@@ -72,9 +72,14 @@ Non-goals:
 
 ## Verification
 
-- Authoring (`apps/cli/src/native-parity/freehand.test.ts`, `docs/freehand.md`, `README.md`) runs in Wave 1 in parallel with `freehand-09-core-gesture-collab`; execute the native build + parity verification below once `freehand-09-core-gesture-collab` finishes writing its `packages/core/src` files (`FH-S987-WAVE1-CLI-READ`):
+- Runs in Wave 2 after `freehand-09-core-gesture-collab` completes and checkpoints `packages/core/src` (`FH-S987-AMEND-R1-WAVE2-ORDER`):
 - `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/freehand-14 cargo build --release -p nodetto-cli && bunx biome check apps/cli/src/native-parity/freehand.test.ts && NODETTO_CLI_TEST_BINARY=target/freehand-14/release/nodetto-cli bun test apps/cli/src/native-parity/freehand.test.ts`
+
+## Amendment 2026-11-29 (blocked-wave-scope-or-contract, round 1)
+
+- Decision (`FH-S987-AMEND-R1-WAVE2-ORDER`): Resolve the Wave 1 `implementation-dependency` blocker (`FH-S987-WAVE1-CLI-READ`; `resumeCriterion`: "Confirm freehand-09-core-gesture-collab has finished writing both shared-core files, then complete the parity test and run the assigned verification."). Because native fanout executes sibling Wave 1 branches concurrently with no intra-wave barrier, move `freehand-14-cli-parity-docs` to Wave 2 with `dependsOn: ["freehand-09-core-gesture-collab"]`, running in parallel with `freehand-15b-ui-canvas-input` (strictly disjoint `writePaths`; `freehand-15b-ui-canvas-input` does not touch any file imported by `apps/cli/scripts/build-engine.ts` or `@nodetto/core`).
+- Execution contract on Wave 2 run: `docs/freehand.md` and `README.md` may already contain drafted content from the prior Wave 1 attempt; fresh-read both files before editing, verify/finalize them against the acceptance criteria, author `apps/cli/src/native-parity/freehand.test.ts`, and execute the full isolated native CLI build, Biome check, and zero-skip parity test command against the settled Wave 1 shared-core files.
 
 ## Progress
 
-Pending (session 987). Before editing, record fresh-read `git hash-object` for `README.md`; after editing, record post-edit hashes for all owned files, verification command, exit status, and pass/fail counts.
+Documentation drafted; README fresh-read hash `db54c896fdcdf5619d16439077dbc8aff0d3eac8`, post-edit hash `f342219e66e91bb80b87a1f9cd7d43a658d6e922`; docs post-edit hash `c5d635193b0cf0d69db3b403bb6f5ccde2a5a2dd`. Native parity test remains to be authored. The native build and parity gate are pending FH-S987-WAVE1-CLI-READ: plan 09 has not finished writing the shared core gesture and index files. No verification has run; resume authoring and execute the required gate once that condition is satisfied. Formal reviews and integration remain downstream.

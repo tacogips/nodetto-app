@@ -1,6 +1,6 @@
 # freehand-09-core-gesture-collab — FreehandGesture Upgrade, Collaboration-Safe Staged FreehandEraserGesture, Core Re-Exports, and Collab Yjs Convergence
 
-- Wave: 1 (session 987 final 3 plans; parallel with `freehand-14-cli-parity-docs`) | `dependsOn`: none (accepted prerequisites `freehand-05c-eraser-planner` landed at `58e0a23` and `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, `FH-D07`, `FH-D08`, `FH-D09`) + Step 2/3 accepted clarification `FH-S986-ERASER-CANCEL-COLLAB`
+- Wave: 1 (session 987 final 3 plans; amended round 1) | `dependsOn`: none (accepted prerequisites `freehand-05c-eraser-planner` landed at `58e0a23` and `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, `FH-D07`, `FH-D08`, `FH-D09`) + Step 2/3 accepted clarification `FH-S986-ERASER-CANCEL-COLLAB`
 - Owned source/tests: `packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`, `packages/core/src/freehand-gesture.test.ts`, `packages/collab/src/diff.test.ts`
 - Plan file: `impl-plans/active/freehand-09-core-gesture-collab.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -115,6 +115,11 @@ Non-goals:
 
 - `bunx biome check packages/core/src/freehand-gesture.ts packages/core/src/index.ts packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts && bun test packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts`
 
+## Amendment 2026-11-29 (blocked-wave-scope-or-contract, round 1)
+
+- Decision (`FH-S987-AMEND-R1-FOCUSED-GATE`): Resolve the Wave 1 `implementation-materially-unverified` blocker on `freehand-09-core-gesture-collab`. Per `workflowInput.constraints`, workspace-wide `bun run typecheck` MUST NOT be run as part of per-plan verification and MUST NOT be listed in `authorSelfCheck.verificationGaps`: the existing legacy caller at `packages/ui-solid/src/FreehandInput.tsx:14` (`const cancel = (): void => gesture.cancel();`) is explicitly owned by Wave 2 plan `freehand-15b-ui-canvas-input`, and full workspace `bun run typecheck` runs at final integration after Wave 2 lands.
+- Execution contract on retry: Prior Wave 1 edits to `packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`, `packages/core/src/freehand-gesture.test.ts`, and `packages/collab/src/diff.test.ts` may already be present in the working tree. Fresh-read each owned file, confirm every acceptance criterion and invariant holds, run ONLY the focused verification command (`bunx biome check packages/core/src/freehand-gesture.ts packages/core/src/index.ts packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts && bun test packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts`), record fresh hashes and pass counts in `## Progress`, and report `authorSelfCheck.verificationGaps: []` once the focused gate passes with 0 failures.
+
 ## Progress
 
-Pending (session 987). Before editing, record fresh-read `git hash-object` for each owned file; after editing, record post-edit hashes, verification command, exit status, and pass/fail counts.
+Implementation complete pending formal review and integration. Gesture and isolated staged eraser APIs, exports, local undo and opacity tests, and five two-client collaboration cases are implemented. Fresh-read and post-edit hashes, per-edit intentions, and verification logs are recorded under `tmp/freehand-s987/freehand-09-core-gesture-collab/`. The focused Biome gate passed and the Bun gate passed 37 tests with zero failures; complete final logs are recorded there. Repository-wide typecheck is an integration gate; an initial run reported the downstream `FreehandInput.tsx` boolean callback adaptation, owned by plan 15b. Formal review, integration, and final completion records remain downstream.

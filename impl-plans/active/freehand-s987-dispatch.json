@@ -114,10 +114,10 @@
     "issueReference": "feat/freehand-mode#final-3-plans-s987",
     "userProblem": "Complete the final 3 implementation plans of the nodetto freehand-write shape (draw.sketch), upgraded freehand tools (pen, marker, highlighter, eraser), and freehand mode on branch feat/freehand-mode at HEAD 58e0a23e237687e516c7180a084ff8b8a98a6449, on top of the 16 already-landed plans (10 at 7b486d5, 5 at 438f3c8, and freehand-05c-eraser-planner at 58e0a23) and frozen design-docs/specs/design-freehand.md.",
     "requiredOutcomes": [
-      "All 3 final plans (freehand-09-core-gesture-collab, freehand-14-cli-parity-docs, freehand-15b-ui-canvas-input) are implemented, reviewed, and integrated cleanly on feat/freehand-mode across 2 waves (Wave 1: 09 and 14 in parallel; Wave 2: 15b depending on 09).",
+      "All 3 final plans (freehand-09-core-gesture-collab, freehand-14-cli-parity-docs, freehand-15b-ui-canvas-input) are implemented, reviewed, and integrated cleanly on feat/freehand-mode across 2 waves (Wave 1: 09; Wave 2: 14 and 15b in parallel depending on 09, per round-1 blocked-wave amendment FH-S987-AMEND-R1-WAVE2-ORDER).",
       "FreehandGesture brush-aware opacity persistence (0, 0.38, 1), collaboration-safe staged FreehandEraserGesture (private staging Editor publishing one undoable editor.apply(commands) on finish after cancel(), discarding cleanly on cancel() or external editor/camera notifications without touching live Editor/History/CollabBinding per FH-S986-ERASER-CANCEL-COLLAB), packages/core/src/index.ts re-exports, and 5 two-client Yjs convergence regressions pass.",
       "Canvas mode and activeSketchId propagation, FreehandInput direct ink entry with canvas focus handoff on claimed primary pointerdown (FH-S987-CANVAS-INK-FOCUS) and live staged eraser preview, double-click sketch body vs header label edit, explicit non-ink tool-switch exit (V clearing activeSketchId even when already on Tool.Select; explicit Space-hold tool picks like Rectangle clearing activeSketchId per FH-S987-SPACE-TOOL-SWITCH), ordinary Space-only pan preserving activeSketchId, P/M/K/E/S shortcuts (blocked on cad3d), and strict 3-tier consumed Escape precedence work end-to-end in light and dark themes.",
-      "Native Rust CLI (nodetto-cli, Boa + resvg) built against one settled packages/core/src revision (FH-S987-WAVE1-CLI-READ) with CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/freehand-14 cargo build --release -p nodetto-cli matches Bun CLI in apps/cli/src/native-parity/freehand.test.ts with 0 skipped tests, covering strictly deterministic exact parity plus validated generated-index add parity (FH-S987-PARITY-RANDOM-INDEX) and validated generated-ID/index connect parity (FH-S987-PARITY-CONNECT-ID).",
+      "Native Rust CLI (nodetto-cli, Boa + resvg) built against the settled Wave 1 packages/core/src revision (FH-S987-AMEND-R1-WAVE2-ORDER) with CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/freehand-14 cargo build --release -p nodetto-cli matches Bun CLI in apps/cli/src/native-parity/freehand.test.ts with 0 skipped tests, covering strictly deterministic exact parity plus validated generated-index add parity (FH-S987-PARITY-RANDOM-INDEX) and validated generated-ID/index connect parity (FH-S987-PARITY-CONNECT-ID).",
       "docs/freehand.md documents freehand mode, tools, draw.sketch availability across all 15 non-cad3d modes and cad3d exclusion, IR schema, and CLI usage, and README.md mentions and links to docs/freehand.md without emojis.",
       "Final integration passes bun run typecheck, bun run lint, mise run verify, and mise run test-cli with zero regressions."
     ],
@@ -135,7 +135,7 @@
       "Keep per-element and per-point work strictly linear O(N) for the embedded native CLI JS interpreter (40-100x slower than Bun).",
       "Per-plan verification commands must be focused (bun test <paths>, bunx biome check on touched files), exit 0, run at least one test, use isolated CARGO_TARGET_DIR=target/freehand-14 for native builds, run at most two concurrent bun/cargo test processes, and leave no *.test.ts under target/ or tmp/.",
       "Every plan sets artifactRoots to [\"target\", \"tmp/cad3d\"] exactly, lists every edited file including docs, tests, and its own plan file in writePaths, keeps parallel writePaths strictly disjoint, and chains plans touching the same file via dependsOn.",
-      "Wave 1 verification sequencing (FH-S987-WAVE1-CLI-READ): author freehand-14-cli-parity-docs in parallel with freehand-09-core-gesture-collab (zero plan-level dependsOn edge), and run plan 14's native CLI build and Bun/native parity verification once plan 09 finishes writing packages/core/src/freehand-gesture.ts and packages/core/src/index.ts."
+      "Round-1 blocked-wave amendment (FH-S987-AMEND-R1-WAVE2-ORDER, FH-S987-AMEND-R1-FOCUSED-GATE): freehand-09-core-gesture-collab runs in Wave 1 using ONLY its focused Biome + bun test gate (do NOT run workspace-wide bun run typecheck or report downstream FreehandInput.tsx:14 as a per-plan verificationGap); freehand-14-cli-parity-docs runs in Wave 2 with dependsOn: [\"freehand-09-core-gesture-collab\"] in parallel with freehand-15b-ui-canvas-input so packages/core/src is settled before native CLI build and parity execution."
     ],
     "designDecisionsAndRationale": [
       {
@@ -143,8 +143,8 @@
         "rationale": "Avoids publishing uncommitted mid-swipe edits to CollabBinding, preventing Escape from corrupting concurrent peer ink and preventing remote Yjs updates from diverging local state during an active erase swipe."
       },
       {
-        "decision": "FH-S987-WAVE1-CLI-READ: Keep freehand-09-core-gesture-collab and freehand-14-cli-parity-docs in Wave 1 with disjoint writePaths and no plan-level 14-to-09 dependency, overlapping CLI test/docs authoring with core work while scheduling native CLI build (CARGO_TARGET_DIR=target/freehand-14) and parity verification after plan 09 finishes writing packages/core/src.",
-        "rationale": "Honors workflowInput.targetScope Wave 1 parallelism while preventing apps/cli/native/build.rs -> build-engine.ts -> @nodetto/core and Bun CLI parity runs from reading an unsettled shared-core state."
+        "decision": "FH-S987-AMEND-R1-WAVE2-ORDER & FH-S987-AMEND-R1-FOCUSED-GATE: Order freehand-14-cli-parity-docs in Wave 2 with dependsOn: [\"freehand-09-core-gesture-collab\"] parallel to freehand-15b-ui-canvas-input, and scope freehand-09-core-gesture-collab strictly to its focused Biome + bun test verification without workspace-wide bun run typecheck.",
+        "rationale": "Resolves Wave 1 blocked-wave-scope-or-contract blockers: native fanout has no intra-wave barrier for FH-S987-WAVE1-CLI-READ, so Wave 2 ordering guarantees settled packages/core/src before native build and parity tests while keeping 2 total waves; excluding workspace-wide typecheck from plan 09 prevents the downstream Wave 2 caller FreehandInput.tsx:14 from blocking Wave 1."
       },
       {
         "decision": "FH-S987-PARITY-CONNECT-ID & FH-S987-PARITY-RANDOM-INDEX: Retain exact raw byte/stdout/stderr parity on strictly deterministic fixtures (explicit page order on add-page and fixed IDs); in add and connect fixtures, validate generated fractional element indices via isFractionalKey and compareFractional, confirm pre-existing index keys remain unchanged, and normalize only the verified generated indices (plus the single generated connector ID on connect) at their known locations before exact document/report comparison.",
@@ -153,6 +153,10 @@
       {
         "decision": "FH-S987-CANVAS-INK-FOCUS & FH-S987-SPACE-TOOL-SWITCH: Restore canvas focus via onFocusCanvas={() => container?.focus()} whenever FreehandInput claims a primary ink or eraser pointerdown; exempt only temporary Hand entry and its genuine releaseSpace restore from clearing activeSketchId so explicit non-ink tool picks during Space hold exit sketch edit immediately.",
         "rationale": "Keeps canvas-scoped Escape/V/Space shortcuts reachable after Inspector/Toolbar clicks and prevents activeSketchId from getting stuck when a user picks a tool like Rectangle while holding Space."
+      },
+      {
+        "decision": "Amendment 2026-11-29 round 1: Move freehand-14-cli-parity-docs to Wave 2 depending on freehand-09-core-gesture-collab and scope freehand-09-core-gesture-collab strictly to its focused Biome and bun test gate.",
+        "rationale": "Blocked plan IDs: freehand-09-core-gesture-collab, freehand-14-cli-parity-docs. Resolved FH-S987-WAVE1-CLI-READ by ordering freehand-14-cli-parity-docs in Wave 2 after freehand-09-core-gesture-collab (parallel with freehand-15b-ui-canvas-input with disjoint writePaths) so packages/core/src is settled before native CLI build and parity tests; resolved freehand-09-core-gesture-collab implementation-materially-unverified gap by keeping workspace-wide bun run typecheck out of per-plan verification until Wave 2 adapts packages/ui-solid/src/FreehandInput.tsx:14."
       }
     ],
     "intentionalTradeoffs": [
@@ -184,10 +188,10 @@
   },
   "waves": [
     [
-      "freehand-09-core-gesture-collab",
-      "freehand-14-cli-parity-docs"
+      "freehand-09-core-gesture-collab"
     ],
     [
+      "freehand-14-cli-parity-docs",
       "freehand-15b-ui-canvas-input"
     ]
   ],
@@ -242,9 +246,10 @@
       "planId": "freehand-14-cli-parity-docs",
       "planPath": "impl-plans/active/freehand-14-cli-parity-docs.md",
       "progressPath": "impl-plans/active/freehand-14-cli-parity-docs.md",
-      "wave": 1,
-      "dependsOn": [],
-      "verificationAfter": "freehand-09-core-gesture-collab finishes writing packages/core/src",
+      "wave": 2,
+      "dependsOn": [
+        "freehand-09-core-gesture-collab"
+      ],
       "writePaths": [
         "impl-plans/active/freehand-14-cli-parity-docs.md",
         "apps/cli/src/native-parity/freehand.test.ts",
