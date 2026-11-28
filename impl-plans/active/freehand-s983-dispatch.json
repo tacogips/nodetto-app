@@ -1,0 +1,669 @@
+{
+  "taskId": "freehand-s983",
+  "workflowMode": "issue-resolution",
+  "workflowExecutionId": "gemini-neon-terra-design-and-implement-review-loop-session-983",
+  "implementationBranch": "feat/freehand-mode",
+  "baseBranch": "feat/freehand-mode",
+  "remote": "origin",
+  "gitPush": false,
+  "originalHead": "de9e08475ce7c0ed218f093e2d389f365233baaf",
+  "designDocPaths": [
+    "design-docs/specs/design-freehand.md"
+  ],
+  "evidenceRoot": "tmp/freehand-s983",
+  "reviewContext": {
+    "issueReference": "feat/freehand-mode (no external GitHub issue; workflow intake comm-025320, accepted design comm-025332, design-docs/specs/design-freehand.md covering FH-D01 through FH-D11)",
+    "userProblem": "Nodetto lacks a dedicated freehand PageKind/PageMode workspace, upgraded freehand drawing tools (Pen, Marker, Highlighter, Eraser, presets), and a bounded multi-stroke freehand-write shape (draw.sketch) usable across all 15 non-cad3d modes/workspaces while preserving 100% backwards compatibility with existing draw.freehand documents and native CLI parity.",
+    "requiredOutcomes": [
+      "Dedicated freehand PageKind (defaulting to freehand mode) and freehand PageMode usable on any non-cad3d page, saving/reloading in JSONL and rendering in desktop editor, SVG export, and CLI capture across light and dark themes.",
+      "Bounded multi-stroke draw.sketch ('Freehand write') shape placeable from Toolbar, ShapePalette, and search in all 15 non-cad3d modes and rejected on cad3d, supporting multi-stroke pen/marker/highlighter entry, rendered-metric whole and partial erasing, proportional immutable-viewBox resize, rotation, connector docking, inspector editing/conversions, JSONL roundtrip, and light/dark SVG/PNG export.",
+      "Upgraded draw.freehand tools (Pen, Marker, Highlighter, Eraser, presets) working cleanly alongside legacy draw.freehand documents whose appearance and serialization stay 100% unchanged.",
+      "Strictly linear O(N) smoothing/simplification, O(1) SVG <pattern> pads, bounded modular painted-dash and O(N) even-odd pressure-outline eraser coverage with per-survivor dash phase preservation and connected-edge safety, single sketch-scoped SVG layer opacity wrapper, and two-client Yjs convergence.",
+      "Bun CLI and native Rust CLI (Boa + resvg) produce identical outputs for freehand pages and draw.sketch across types, shapes, draw, edit, validate, format, inspect, export --theme light|dark, and capture --theme light|dark.",
+      "docs/freehand.md documents freehand mode, tools, draw.sketch, IR schema, and CLI usage, and README.md links to it."
+    ],
+    "nonGoals": [
+      "Raster bitmap painting, pixel-buffer brushes, smudge/airbrush shaders, WebGL layers, or handwriting OCR.",
+      "Allowing draw.freehand, draw.sketch, or freehand mode on cad3d pages.",
+      "Bumping SCHEMA_VERSION, changing COORDINATE_PRECISION, modifying Yjs sync protocol or server code, adding runtime dependencies, or adding auth/deployment config."
+    ],
+    "constraints": [
+      "Work only inside /Users/taco/gits/tacogips/nodetto-app-freehand on branch feat/freehand-mode; never push (gitPush is false), never rewrite history, never create git commits/branches/worktrees inside worker plans.",
+      "Follow AGENTS.md: English only, no emojis, strict TypeScript with noUncheckedIndexedAccess, CARGO_TERM_QUIET=true for cargo commands, Biome lint compliance on owned files.",
+      "No DOM or Node APIs in packages/ir, packages/core, or packages/io; packages/io must not import @nodetto/core; packages/core/src/pcb must import only itself.",
+      "Each plan edits only its own writePaths and appends only to the Progress section of its own plan file, recording fresh-read git hash-object before/after edits; drift stops work rather than overwriting.",
+      "Per-plan verification runs focused owned tests and Biome on owned files only (never workspace-wide bun run typecheck or mise run verify); final integration runs bun run typecheck, bun run lint, mise run verify, and mise run test-cli.",
+      "Every plan declares artifactRoots ['target', 'tmp/cad3d'] exactly and uses an isolated CARGO_TARGET_DIR under target/ when building Rust crates; run at most two concurrent bun/cargo test processes; never leave *.test.ts under target/ or tmp/."
+    ],
+    "designDecisionsAndRationale": [
+      {"decision": "FH-D01: Immutable 320x220 viewBox fallback (never reading visual.width/height) and MIN_SKETCH_VIEWBOX = 1.", "rationale": "Guarantees proportional resize across omitted/explicit viewBoxes and canonical 0.01 rounding survival."},
+      {"decision": "FH-D02: Shared pressureStrokeGeometry (smoothed radii, adjacent-sample normals, ribbon quads, exterior semicircular arcs only), O(N) even-odd hole gate, bounded modular painted-dash lookup (MAX_DASH_ENUM_CYCLES = 64 on actual [enumLo, enumHi]), exact eraser-dash intersection, and per-survivor strokeDashOffset phase preservation.", "rationale": "Matches rendered SVG geometry in O(N) across both eraser modes without false misses, false hits in gaps/holes, downstream dash rephasing, or dense-pattern blowups."},
+      {"decision": "FH-D03: Single-pass O(N) perpendicular-strip simplifier (<= N candidate checks) and O(1) 24x24 SVG <pattern> pad tiles.", "rationale": "Prevents O(N^2) zigzag stalls in Boa and O(area) dot explosion on oversized boxes."},
+      {"decision": "FH-D04: Dedicated keyboard-reachable Freehand menu trigger in Toolbar primary bar across all 15 non-cad3d modes from Tool.Select.", "rationale": "Guarantees toolbar access in focused modes like PCB/BPMN/ERD without switching workspaces."},
+      {"decision": "FH-D05: Canvas-mode theme ink via existing .nodetto-canvas/.nodetto-canvas-dark tokens + canvasMode forwarding across desktop ExportDialog/raster-export and CLI export/capture --theme light|dark, keeping legacy draw.freehand untouched.", "rationale": "Avoids .nodetto-shape-layer's pinned light --nodetto-ink while preserving legacy documents byte-for-byte."},
+      {"decision": "FH-D06/FH-D10: Atomic paint/reference preflight on conversions and standalone partial erasure; 1-to-1 conversions and 1-survivor partial cuts update in place preserving element.id and attached edges; multi-run splits on connected strokes reject with has-references.", "rationale": "Prevents silent paint loss and silent cascade deletion of edge.generic connectors."},
+      {"decision": "FH-D07: Globally unique ULIDs (newElementId()), in-place SketchPoint.break partial cuts, local authoring cap (512 strokes / 20000 points), and non-blocking IR warning sketch.capacityExceeded on overflowed collaborative merges.", "rationale": "Guarantees Yjs convergence and reload without losing merged ink or changing the sync protocol."},
+      {"decision": "FH-D08/FH-D09/FH-D11: Brush-aware opacity persistence (explicit highlighter 0 and 1 survive commit/reload), non-ink tool exit (except temporary Space pan) + strict 3-tier consumed Escape precedence, and single sketch-scoped <g opacity=...> wrapper in draw.sketch SVG export.", "rationale": "Matches canvas and exported opacity, editing ergonomics, and selection preservation."}
+    ],
+    "intentionalTradeoffs": [
+      "No design-docs/user-qa/ file: all open defaults were resolved directly in design-docs/specs/design-freehand.md Section 3.",
+      "Overflowed collaborative merges (>512 strokes or >20000 points) emit a non-blocking IR warning and block further local appends rather than silently truncating peer ink.",
+      "Mixed-paint or pressured sketches reject single-element flatten-to-path and unsupported legacy paints reject pack-to-sketch with explicit reasons rather than discarding ink appearance.",
+      "FH-P01 narrow intentional divergence from design-freehand.md:615: packages/ui-solid/src/Toolbar.tsx exports a dedicated FREEHAND_TOOL_MENU (imitating BPMN_TOOL_MENU at Toolbar.tsx:67-100) for the primary-bar Freehand menu trigger and the Actions menu Freehand section while leaving TOOL_MENUS unchanged so pinned exact toEqual assertions in Toolbar.test.ts and bpmn-palette.test.ts and DIAGRAM_TOOLS derivation remain intact."
+    ],
+    "supportedEdgeCases": [
+      "Omitted viewBox 320x220 sketch resized to 640x440 and undone; fractional viewBoxWidth 1.004 -> 1 reload vs 0.004 rejection.",
+      "Anisotropic 4x/0.25x sketch erasing, tapered pen (5,6.1) hit vs (5,6.4) miss, interior-joint 3-point mitered corner (20,-7) miss, butt-capped dashed gap (25,0) miss + partial cut [3,7] preserving downstream dashes [7,10]/[40,50]/[80,90], dense tangent [0.000001,0.000001] at (50,3) bounded checks, closed figure-8 even-odd hole (50,50) miss vs painted (25,25)/(60,50) hits.",
+      "Connected standalone draw.freehand trimmed to 1 run keeps ID + edge.generic; multi-run cut rejects with has-references; 1-step undo restores.",
+      "Two-client Yjs concurrent independent appends, competing same-stroke partial cuts, and boundary 511+1+1 -> 513 / >20000 capacity merges saving and reloading cleanly.",
+      "draw.sketch visual.style.opacity: 0 hiding entire sketch and 0.5 composing once with per-stroke opacity in SVG export; 1e9 x 1e9 dotted sketch < 4 KB SVG.",
+      "Explicit highlighter opacity 0, 0.38, and 1 through commit, SVG export, and reload; dark desktop .nodetto-canvas-dark + .nodetto-shape-layer token scope; V+drag move, 3-tier consumed Escape, and temporary Space pan."
+    ],
+    "outOfScopeEdgeCases": [
+      "draw.sketch or freehand mode on cad3d pages (explicitly rejected in IR, UI, and CLI).",
+      "Raster bitmap brushes, handwriting OCR, or Yjs sync server modifications."
+    ],
+    "sourcePaths": [
+      "design-docs/specs/design-freehand.md",
+      "impl-plans/active/freehand-01-ir.md",
+      "impl-plans/active/freehand-02-io-jsonl.md",
+      "impl-plans/active/freehand-03-core-algo.md",
+      "impl-plans/active/freehand-04a-core-tools.md",
+      "impl-plans/active/freehand-04b-core-sketch.md",
+      "impl-plans/active/freehand-05-core-eraser.md",
+      "impl-plans/active/freehand-06-core-actions.md",
+      "impl-plans/active/freehand-07-svg-export.md",
+      "impl-plans/active/freehand-08-ui-workspaces.md",
+      "impl-plans/active/freehand-09-core-gesture-collab.md",
+      "impl-plans/active/freehand-10-desktop-export-theme.md",
+      "impl-plans/active/freehand-11-cli-commands.md",
+      "impl-plans/active/freehand-12-ui-views-toolbar.md",
+      "impl-plans/active/freehand-13-ui-inspector.md",
+      "impl-plans/active/freehand-14-cli-parity-docs.md",
+      "impl-plans/active/freehand-15a-ui-toolbar-pages.md",
+      "impl-plans/active/freehand-15b-ui-canvas-input.md"
+    ]
+  },
+  "waves": [
+    ["freehand-01-ir"],
+    ["freehand-02-io-jsonl", "freehand-03-core-algo", "freehand-04a-core-tools"],
+    ["freehand-04b-core-sketch"],
+    ["freehand-05-core-eraser", "freehand-06-core-actions", "freehand-07-svg-export", "freehand-08-ui-workspaces"],
+    ["freehand-09-core-gesture-collab", "freehand-10-desktop-export-theme", "freehand-11-cli-commands"],
+    ["freehand-12-ui-views-toolbar", "freehand-14-cli-parity-docs"],
+    ["freehand-13-ui-inspector", "freehand-15a-ui-toolbar-pages", "freehand-15b-ui-canvas-input"]
+  ],
+  "plans": [
+    {
+      "planId": "freehand-01-ir",
+      "planPath": "impl-plans/active/freehand-01-ir.md",
+      "progressPath": "impl-plans/active/freehand-01-ir.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "impl-plans/active/freehand-01-ir.md",
+        "packages/ir/src/types.ts",
+        "packages/ir/src/semantics/drawing.ts",
+        "packages/ir/src/semantics.ts",
+        "packages/ir/src/registry/drawing.ts",
+        "packages/ir/src/registry.ts",
+        "packages/ir/src/index.ts",
+        "packages/ir/src/freehand.test.ts",
+        "packages/ir/src/registry.test.ts",
+        "packages/ir/src/page-content.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/ir/src/types.ts", "intendedEdit": "Add freehand to PAGE_KINDS, PAGE_MODES, KIND_PAGE_MODES; honor page.mode === 'freehand' on non-cad3d pages in pageModeOf."},
+        {"path": "packages/ir/src/semantics/drawing.ts", "intendedEdit": "Add freehand brush/sketch constants, additive FreehandSemantic fields, SketchPoint/SketchStroke/SketchSemantic."},
+        {"path": "packages/ir/src/semantics.ts", "intendedEdit": "Register 'draw.sketch': SketchSemantic in SemanticByType."},
+        {"path": "packages/ir/src/registry/drawing.ts", "intendedEdit": "Extend DRAW_FREEHAND additively, extract validateFreehandPoint, add DRAW_SKETCH definition and validator."},
+        {"path": "packages/ir/src/registry.ts", "intendedEdit": "Register DRAW_SKETCH after DRAW_FREEHAND."},
+        {"path": "packages/ir/src/index.ts", "intendedEdit": "Re-export new freehand and sketch types/constants."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "PAGE_KINDS, PAGE_MODES, KIND_PAGE_MODES, and pageModeOf support freehand while keeping cad3d isolated and SCHEMA_VERSION at 1.",
+        "DRAW_FREEHAND validates optional brush/smoothing/streamline while preserving keyOrder prefix; DRAW_SKETCH validates viewBox >= 1, width >= 0.1, unique stroke IDs as error, and >512 strokes / >20000 points as warning sketch.capacityExceeded.",
+        "packages/ir/src/freehand.test.ts, registry.test.ts, and page-content.test.ts pass with Biome clean."
+      ],
+      "verification": [
+        "bunx biome check packages/ir/src/types.ts packages/ir/src/semantics/drawing.ts packages/ir/src/semantics.ts packages/ir/src/registry/drawing.ts packages/ir/src/registry.ts packages/ir/src/index.ts packages/ir/src/freehand.test.ts packages/ir/src/registry.test.ts packages/ir/src/page-content.test.ts && bun test packages/ir/src/freehand.test.ts packages/ir/src/registry.test.ts packages/ir/src/page-content.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-02-io-jsonl",
+      "planPath": "impl-plans/active/freehand-02-io-jsonl.md",
+      "progressPath": "impl-plans/active/freehand-02-io-jsonl.md",
+      "wave": 2,
+      "dependsOn": ["freehand-01-ir"],
+      "writePaths": [
+        "impl-plans/active/freehand-02-io-jsonl.md",
+        "packages/io/src/d2/export.ts",
+        "packages/io/src/__fixtures__/freehand.jsonl",
+        "packages/io/src/jsonl/golden.test.ts",
+        "packages/io/src/jsonl/freehand-roundtrip.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/io/src/d2/export.ts", "intendedEdit": "Omit draw.sketch with warning alongside draw.freehand."},
+        {"path": "packages/io/src/__fixtures__/freehand.jsonl", "intendedEdit": "New canonical fixture with freehand page, highlighter draw.freehand, and multi-stroke draw.sketch."},
+        {"path": "packages/io/src/jsonl/golden.test.ts", "intendedEdit": "Register 'freehand' in GOLDEN."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "packages/io/src/__fixtures__/freehand.jsonl is canonical and golden.test.ts passes with all existing golden fixtures unchanged.",
+        "freehand-roundtrip.test.ts verifies viewBoxWidth 1.004 -> 1 reload, 0.004 rejection, 513-stroke capacity-warning save/reload, non-cad3d mode: 'freehand' roundtrip, and D2 omission warning.",
+        "packages/io has zero imports from @nodetto/core and Biome passes."
+      ],
+      "verification": [
+        "bunx biome check packages/io/src/d2/export.ts packages/io/src/jsonl/golden.test.ts packages/io/src/jsonl/freehand-roundtrip.test.ts && bun test packages/io/src/jsonl/golden.test.ts packages/io/src/jsonl/freehand-roundtrip.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-03-core-algo",
+      "planPath": "impl-plans/active/freehand-03-core-algo.md",
+      "progressPath": "impl-plans/active/freehand-03-core-algo.md",
+      "wave": 2,
+      "dependsOn": ["freehand-01-ir"],
+      "writePaths": [
+        "impl-plans/active/freehand-03-core-algo.md",
+        "packages/core/src/freehand/presets.ts",
+        "packages/core/src/freehand/smooth.ts",
+        "packages/core/src/pressure-stroke.ts",
+        "packages/core/src/shapes/freehand.ts",
+        "packages/core/src/freehand/smooth.test.ts",
+        "packages/core/src/pressure-stroke.test.ts",
+        "packages/core/src/freehand-geometry.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/core/src/freehand/presets.ts", "intendedEdit": "New brush presets, canvas-mode theme palettes, swatches, defaultOpacityOf, pressureRangeForBrush, effectiveInkRadius."},
+        {"path": "packages/core/src/freehand/smooth.ts", "intendedEdit": "New O(N) decimatePoints, streamlinePoints, Reumann-Witkam simplifyPoints with candidateChecks stats, fitSmoothBeziers, processFreehandInput."},
+        {"path": "packages/core/src/pressure-stroke.ts", "intendedEdit": "Extract shared pressureStrokeGeometry and optional PressureRange; pressureStrokeOutline delegates to it."},
+        {"path": "packages/core/src/shapes/freehand.ts", "intendedEdit": "Brush-aware freehandGeometry (highlighter uniform, marker gentle pressure, legacy omitted brush unchanged) and include semantic.brush in geometryCache key/comparison (FH-P05)."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "simplifyPoints satisfies candidateChecks <= N on adversarial zigzag x=10i, y=(-1)^i(N-i) for N=128, 256, 512.",
+        "pressureStrokeGeometry matches pressureStrokeOutline smoothed radii and adjacent-sample normals; legacy pen output is unchanged.",
+        "smooth.test.ts, pressure-stroke.test.ts, and freehand-geometry.test.ts pass with Biome clean."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/freehand/presets.ts packages/core/src/freehand/smooth.ts packages/core/src/pressure-stroke.ts packages/core/src/shapes/freehand.ts packages/core/src/freehand/smooth.test.ts packages/core/src/pressure-stroke.test.ts packages/core/src/freehand-geometry.test.ts && bun test packages/core/src/freehand/smooth.test.ts packages/core/src/pressure-stroke.test.ts packages/core/src/freehand-geometry.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-04a-core-tools",
+      "planPath": "impl-plans/active/freehand-04a-core-tools.md",
+      "progressPath": "impl-plans/active/freehand-04a-core-tools.md",
+      "wave": 2,
+      "dependsOn": ["freehand-01-ir"],
+      "writePaths": [
+        "impl-plans/active/freehand-04a-core-tools.md",
+        "packages/core/src/tools.ts",
+        "packages/core/src/shape-catalogue.ts",
+        "packages/core/src/freehand-tools.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/core/src/tools.ts", "intendedEdit": "Add Tool.FreehandMarker, FreehandHighlighter, FreehandEraser, FreehandBox, FREEHAND_TOOLS, isFreehandTool, and creationFor mapping."},
+        {"path": "packages/core/src/shape-catalogue.ts", "intendedEdit": "Add freehand category with [Tool.FreehandBox, 'Freehand write']."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Tool.Freehand* IDs, FREEHAND_TOOLS (excluding FreehandBox), isFreehandTool, creationFor(Tool.FreehandBox) -> { type: 'draw.sketch' }, and SHAPE_CATALOGUE freehand listing match Section 5.6.",
+        "packages/core/src/freehand-tools.test.ts passes with Biome clean."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/tools.ts packages/core/src/shape-catalogue.ts packages/core/src/freehand-tools.test.ts && bun test packages/core/src/freehand-tools.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-04b-core-sketch",
+      "planPath": "impl-plans/active/freehand-04b-core-sketch.md",
+      "progressPath": "impl-plans/active/freehand-04b-core-sketch.md",
+      "wave": 3,
+      "dependsOn": ["freehand-03-core-algo", "freehand-04a-core-tools"],
+      "writePaths": [
+        "impl-plans/active/freehand-04b-core-sketch.md",
+        "packages/core/src/shapes/sketch.ts",
+        "packages/core/src/shapes/index.ts",
+        "packages/core/src/rotation.ts",
+        "packages/core/src/editor/style-text.ts",
+        "packages/core/src/shape-warnings.ts",
+        "packages/core/src/text-layout-lint/engine.ts",
+        "packages/core/src/index.ts",
+        "packages/ui-solid/src/tools.ts",
+        "packages/core/src/shapes/sketch.test.ts",
+        "packages/core/src/shape-warnings.test.ts",
+        "packages/core/src/semantic-field-audit.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/core/src/shapes/sketch.ts", "intendedEdit": "New draw.sketch geometry, immutable 320x220 sketchViewBox, coordinate transforms, strokePointRuns, O(1) sketchPadPatternSpec, sketchShapeUtil."},
+        {"path": "packages/core/src/shapes/index.ts", "intendedEdit": "Register sketchShapeUtil."},
+        {"path": "packages/core/src/rotation.ts", "intendedEdit": "Add 'draw.sketch' to ROTATABLE_LEAF_TYPES."},
+        {"path": "packages/core/src/editor/style-text.ts", "intendedEdit": "Add 'draw.sketch': 'label' to EDITABLE_FIELDS and 'draw.sketch' to OPTIONAL_LABEL_TYPES (FH-P03)."},
+        {"path": "packages/core/src/shape-warnings.ts", "intendedEdit": "Emit sketch capacity warning above 512 strokes or 20000 points."},
+        {"path": "packages/core/src/text-layout-lint/engine.ts", "intendedEdit": "Skip pushing label-less draw.sketch into bodies at engine.ts:69-76 matching draw.freehand/draw.path (FH-P03)."},
+        {"path": "packages/core/src/index.ts", "intendedEdit": "Export presets, smooth, pressureStrokeGeometry, sketch shape helpers, FREEHAND_TOOLS, isFreehandTool."},
+        {"path": "packages/ui-solid/src/tools.ts", "intendedEdit": "Re-export FREEHAND_TOOLS and isFreehandTool."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "sketchViewBox uses immutable 320x220 fallback (never visual.width/height), scaling (160,110) -> (320,220) on 320x220 -> 640x440 resize and restoring on undo.",
+        "sketchPadPatternSpec is O(1) for all pad styles; draw.sketch is registered for picking, resize, rotation, connectors, label editing (incl. OPTIONAL_LABEL_TYPES), lintTextLayoutPage body exclusion when label-less, and capacity warnings.",
+        "sketch.test.ts, shape-warnings.test.ts, and semantic-field-audit.test.ts pass with Biome clean."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/shapes/sketch.ts packages/core/src/shapes/index.ts packages/core/src/rotation.ts packages/core/src/editor/style-text.ts packages/core/src/shape-warnings.ts packages/core/src/text-layout-lint/engine.ts packages/core/src/index.ts packages/ui-solid/src/tools.ts packages/core/src/shapes/sketch.test.ts packages/core/src/shape-warnings.test.ts packages/core/src/semantic-field-audit.test.ts && bun test packages/core/src/shapes/sketch.test.ts packages/core/src/shape-warnings.test.ts packages/core/src/semantic-field-audit.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-05-core-eraser",
+      "planPath": "impl-plans/active/freehand-05-core-eraser.md",
+      "progressPath": "impl-plans/active/freehand-05-core-eraser.md",
+      "wave": 4,
+      "dependsOn": ["freehand-04b-core-sketch"],
+      "writePaths": [
+        "impl-plans/active/freehand-05-core-eraser.md",
+        "packages/core/src/freehand/eraser.ts",
+        "packages/core/src/freehand/eraser.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/core/src/freehand/eraser.ts", "intendedEdit": "New rendered-metric O(N) whole/partial eraser planner with shared pressureStrokeGeometry, even-odd hole gate, bounded painted-dash lookup + dash-phase preservation, atomic capacity preflight, and FH-D10 connected-edge safety."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Both eraser modes pass anisotropic 4x/0.25x, tapered (5,6.1) hit vs (5,6.4) miss, interior-joint (20,-7) miss, butt-capped dash gap (25,0) miss + partial cut [3,7] preserving downstream dashes [7,10]/[40,50]/[80,90], dense tangent [0.000001,0.000001] bounded dashChecks, and closed figure-8 even-odd hole (50,50) miss vs painted (25,25)/(60,50) hits.",
+        "Connected standalone draw.freehand 1-run survivor updates in place preserving element.id and edge.generic; multi-run split rejects with has-references; 1-step undo restores.",
+        "packages/core/src/freehand/eraser.test.ts and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/freehand/eraser.ts packages/core/src/freehand/eraser.test.ts && bun test packages/core/src/freehand/eraser.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-06-core-actions",
+      "planPath": "impl-plans/active/freehand-06-core-actions.md",
+      "progressPath": "impl-plans/active/freehand-06-core-actions.md",
+      "wave": 4,
+      "dependsOn": ["freehand-04b-core-sketch"],
+      "writePaths": [
+        "impl-plans/active/freehand-06-core-actions.md",
+        "packages/core/src/freehand/actions.ts",
+        "packages/core/src/freehand/actions.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/core/src/freehand/actions.ts", "intendedEdit": "New preflighted FreehandActionResult helpers: appendSketchStroke, clearSketchStrokes, convertSketchToFreehand, canConvertFreehandToSketch, convertFreehandToSketch, canFlattenSketchToPath, flattenSketchToPath."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "flattenSketchToPath rejects mixed-paint or pressured sketches with incompatible-paint; convertFreehandToSketch rejects gradient/dashed/closed-fill/custom-cap/effects with incompatible-paint without mutation.",
+        "1-to-1 conversions use convertElement in place preserving element.id and attached edge.generic; 1-to-N / N-to-1 with cascading referrers reject with has-references; 1-step undo restores.",
+        "packages/core/src/freehand/actions.test.ts and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/freehand/actions.ts packages/core/src/freehand/actions.test.ts && bun test packages/core/src/freehand/actions.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-07-svg-export",
+      "planPath": "impl-plans/active/freehand-07-svg-export.md",
+      "progressPath": "impl-plans/active/freehand-07-svg-export.md",
+      "wave": 4,
+      "dependsOn": ["freehand-04b-core-sketch"],
+      "writePaths": [
+        "impl-plans/active/freehand-07-svg-export.md",
+        "packages/core/src/svg-export/theme.ts",
+        "packages/core/src/svg-export/shapes.ts",
+        "packages/core/src/svg-export/document.ts",
+        "packages/core/src/svg-export/freehand-sketch.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/core/src/svg-export/theme.ts", "intendedEdit": "Add optional canvasMode?: 'light' | 'dark' to SvgExportOptions."},
+        {"path": "packages/core/src/svg-export/document.ts", "intendedEdit": "Forward canvasMode to shape rendering/defs while keeping elementGroup unchanged."},
+        {"path": "packages/core/src/svg-export/shapes.ts", "intendedEdit": "Add upgraded draw.freehand brush/canvasMode rules (legacy untouched) and draw.sketch SVG export with O(1) <pattern> pad, clipPath, and single sketch-scoped <g opacity=...> wrapper."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Upgraded draw.freehand and draw.sketch respect canvasMode light/dark and explicit color/opacity precedence while legacy draw.freehand stays unchanged.",
+        "draw.sketch wraps all background, border, pad rect, label/divider, and clipped ink strokes in one sketch-scoped <g opacity=...> without duplicating layer opacity on background/border/label.",
+        "1e9 x 1e9 dotted/grid/ruled draw.sketch produces < 4 KB SVG via one <pattern>; freehand-sketch.test.ts and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/svg-export/theme.ts packages/core/src/svg-export/shapes.ts packages/core/src/svg-export/document.ts packages/core/src/svg-export/freehand-sketch.test.ts && bun test packages/core/src/svg-export/freehand-sketch.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-08-ui-workspaces",
+      "planPath": "impl-plans/active/freehand-08-ui-workspaces.md",
+      "progressPath": "impl-plans/active/freehand-08-ui-workspaces.md",
+      "wave": 4,
+      "dependsOn": ["freehand-04b-core-sketch"],
+      "writePaths": [
+        "impl-plans/active/freehand-08-ui-workspaces.md",
+        "packages/ui-solid/src/workspaces.ts",
+        "packages/ui-solid/src/shape-palette.ts",
+        "packages/ui-solid/src/shape-search.ts",
+        "packages/ui-solid/src/ShapePalette.tsx",
+        "packages/ui-solid/src/page-kind-ui.ts",
+        "apps/desktop/src/shell/workspace.ts",
+        "packages/ui-solid/src/workspaces.test.ts",
+        "packages/ui-solid/src/cad-palette.test.ts",
+        "packages/ui-solid/src/freehand-palette.test.ts",
+        "apps/desktop/src/page-workspace.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/ui-solid/src/workspaces.ts", "intendedEdit": "Add freehand workspace immediately after flow."},
+        {"path": "packages/ui-solid/src/shape-palette.ts", "intendedEdit": "Add FREEHAND_SHAPES, icons, spread ...FREEHAND_SHAPES into PALETTE_SHAPES (FH-P04), add PRIMARY_TOOLS.freehand, and expose Freehand group in all 15 non-cad3d modes."},
+        {"path": "packages/ui-solid/src/shape-search.ts", "intendedEdit": "Include FREEHAND_SHAPES in search for all 15 non-cad3d workspaces."},
+        {"path": "packages/ui-solid/src/ShapePalette.tsx", "intendedEdit": "Support click/drag placement for Tool.FreehandBox and shortcut tooltips for freehand tools."},
+        {"path": "packages/ui-solid/src/page-kind-ui.ts", "intendedEdit": "Support freehand default page creation in newPageOptionsFor."},
+        {"path": "apps/desktop/src/shell/workspace.ts", "intendedEdit": "Honor freehand mode on any non-cad3d page in selectWorkspacePage."},
+        {"path": "packages/ui-solid/src/workspaces.test.ts", "intendedEdit": "Update !entry.design loop (lines 78-85) to expect creationFor(tool) === null for isFreehandTool(tool) while Tool.FreehandBox stays non-null (FH-P04)."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "All 15 non-cad3d workspaces expose draw.sketch and FREEHAND_TOOLS in ShapePalette and search with zero duplicates; cad3d excludes all five.",
+        "selectWorkspacePage keeps non-cad3d pages (including pcb/bpmn/breadboard) in place when switching to/from freehand mode and switches away from cad3d.",
+        "workspaces.test.ts, cad-palette.test.ts, freehand-palette.test.ts, page-workspace.test.ts, and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/ui-solid/src/workspaces.ts packages/ui-solid/src/shape-palette.ts packages/ui-solid/src/shape-search.ts packages/ui-solid/src/ShapePalette.tsx packages/ui-solid/src/page-kind-ui.ts apps/desktop/src/shell/workspace.ts packages/ui-solid/src/workspaces.test.ts packages/ui-solid/src/cad-palette.test.ts packages/ui-solid/src/freehand-palette.test.ts apps/desktop/src/page-workspace.test.ts && bun test packages/ui-solid/src/workspaces.test.ts packages/ui-solid/src/cad-palette.test.ts packages/ui-solid/src/freehand-palette.test.ts apps/desktop/src/page-workspace.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-09-core-gesture-collab",
+      "planPath": "impl-plans/active/freehand-09-core-gesture-collab.md",
+      "progressPath": "impl-plans/active/freehand-09-core-gesture-collab.md",
+      "wave": 5,
+      "dependsOn": ["freehand-05-core-eraser", "freehand-06-core-actions"],
+      "writePaths": [
+        "impl-plans/active/freehand-09-core-gesture-collab.md",
+        "packages/core/src/freehand-gesture.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/freehand-gesture.test.ts",
+        "packages/collab/src/diff.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/core/src/freehand-gesture.ts", "intendedEdit": "Add optional FreehandGestureOptions with brush-aware opacity persistence and targetSketchId, plus FreehandEraserGesture with 1-batch undo/cancel."},
+        {"path": "packages/core/src/index.ts", "intendedEdit": "Re-export eraser.ts, actions.ts, FreehandEraserGesture, FreehandGestureOptions."},
+        {"path": "packages/collab/src/diff.test.ts", "intendedEdit": "Add two-client Yjs convergence regressions for independent appends, competing same-stroke partial cuts, and 511+1+1 / >20000 boundary merges + JSONL reload."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Explicit highlighter opacity 0, 0.38, and 1 survive commit and reload; legacy 2-arg FreehandGesture stays unchanged; FreehandEraserGesture supports 1-step undo and cancel rollback.",
+        "Two-client Yjs regression passes all four convergence/capacity/roundtrip scenarios without touching packages/collab/src/diff.ts.",
+        "freehand-gesture.test.ts, packages/collab/src/diff.test.ts, and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/freehand-gesture.ts packages/core/src/index.ts packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts && bun test packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-10-desktop-export-theme",
+      "planPath": "impl-plans/active/freehand-10-desktop-export-theme.md",
+      "progressPath": "impl-plans/active/freehand-10-desktop-export-theme.md",
+      "wave": 5,
+      "dependsOn": ["freehand-07-svg-export"],
+      "writePaths": [
+        "impl-plans/active/freehand-10-desktop-export-theme.md",
+        "packages/ui-solid/src/raster-export.ts",
+        "packages/ui-solid/src/inspector/AssetExportSection.tsx",
+        "packages/ui-solid/src/ExportDialog.tsx",
+        "apps/desktop/src/App.tsx",
+        "packages/ui-solid/src/raster-export.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/ui-solid/src/raster-export.ts", "intendedEdit": "Add optional canvasMode?: 'light' | 'dark' to rasterExportSnapshot and forward to exportPageSvg/exportSelectionSvg/exportArtboardSvg."},
+        {"path": "packages/ui-solid/src/inspector/AssetExportSection.tsx", "intendedEdit": "Accept and forward optional canvasMode prop."},
+        {"path": "packages/ui-solid/src/ExportDialog.tsx", "intendedEdit": "Accept and forward optional canvasMode to AssetExportSection and exportArtboardSvg."},
+        {"path": "apps/desktop/src/App.tsx", "intendedEdit": "Pass effective page canvasMode to ExportDialog."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Desktop page, selection, and artboard SVG snapshots emit dark theme ink (#f8fafc) and sketch surface (#1f2427) when canvasMode is 'dark' and preserve light/legacy defaults.",
+        "packages/ui-solid/src/raster-export.test.ts and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/ui-solid/src/raster-export.ts packages/ui-solid/src/inspector/AssetExportSection.tsx packages/ui-solid/src/ExportDialog.tsx apps/desktop/src/App.tsx packages/ui-solid/src/raster-export.test.ts && bun test packages/ui-solid/src/raster-export.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-11-cli-commands",
+      "planPath": "impl-plans/active/freehand-11-cli-commands.md",
+      "progressPath": "impl-plans/active/freehand-11-cli-commands.md",
+      "wave": 5,
+      "dependsOn": ["freehand-04b-core-sketch", "freehand-07-svg-export"],
+      "writePaths": [
+        "impl-plans/active/freehand-11-cli-commands.md",
+        "apps/cli/src/types-command.ts",
+        "apps/cli/src/export-command.ts",
+        "apps/cli/src/help.ts",
+        "apps/cli/src/capture-artwork.ts",
+        "apps/cli/src/freehand-commands.test.ts",
+        "apps/cli/src/export-command.test.ts",
+        "apps/cli/src/capture-command.test.ts",
+        "apps/cli/src/edit/label-field.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "apps/cli/src/types-command.ts", "intendedEdit": "Add draw.sketch to GENERAL and non-cad3d TYPICAL entries, add TYPICAL.freehand, add types draw.sketch note."},
+        {"path": "apps/cli/src/export-command.ts", "intendedEdit": "Add --theme light|dark validation (exit 2 on invalid/unsupported format) and forward canvasMode."},
+        {"path": "apps/cli/src/help.ts", "intendedEdit": "Document --theme light|dark on export."},
+        {"path": "apps/cli/src/capture-artwork.ts", "intendedEdit": "Forward canvasMode: theme into exportPageSvg/exportSelectionSvg/exportArtboardSvg."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "CLI types, shapes, draw, edit, export --theme light|dark (exit 2 on invalid), and capture --theme light|dark support freehand pages and draw.sketch while rejecting draw.sketch on cad3d.",
+        "freehand-commands.test.ts, export-command.test.ts, capture-command.test.ts, label-field.test.ts, and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check apps/cli/src/types-command.ts apps/cli/src/export-command.ts apps/cli/src/help.ts apps/cli/src/capture-artwork.ts apps/cli/src/freehand-commands.test.ts apps/cli/src/export-command.test.ts apps/cli/src/capture-command.test.ts apps/cli/src/edit/label-field.test.ts && bun test apps/cli/src/freehand-commands.test.ts apps/cli/src/export-command.test.ts apps/cli/src/capture-command.test.ts apps/cli/src/edit/label-field.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-12-ui-views-toolbar",
+      "planPath": "impl-plans/active/freehand-12-ui-views-toolbar.md",
+      "progressPath": "impl-plans/active/freehand-12-ui-views-toolbar.md",
+      "wave": 6,
+      "dependsOn": ["freehand-08-ui-workspaces", "freehand-09-core-gesture-collab"],
+      "writePaths": [
+        "impl-plans/active/freehand-12-ui-views-toolbar.md",
+        "packages/ui-solid/src/freehand-state.ts",
+        "packages/ui-solid/src/FreehandToolbar.tsx",
+        "packages/ui-solid/src/FreehandToolbar.css",
+        "packages/ui-solid/src/shapes/SketchView.tsx",
+        "packages/ui-solid/src/shapes/FreehandView.tsx",
+        "packages/ui-solid/src/shapes/ShapeView.tsx",
+        "packages/ui-solid/src/shapes/freehand-sketch-view.test.ts",
+        "packages/ui-solid/src/test-dom/freehand-views.dom.tsx",
+        "apps/desktop/src/styles/theme-tokens.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/ui-solid/src/freehand-state.ts", "intendedEdit": "New per-editor WeakMap reactive preset/eraser/activeSketchId state."},
+        {"path": "packages/ui-solid/src/FreehandToolbar.tsx", "intendedEdit": "New keyboard-reachable contextual preset bar."},
+        {"path": "packages/ui-solid/src/FreehandToolbar.css", "intendedEdit": "Token-only CSS (zero raw color literals)."},
+        {"path": "packages/ui-solid/src/shapes/SketchView.tsx", "intendedEdit": "New draw.sketch SVG view with O(1) <pattern> pad and canvas-mode tokens."},
+        {"path": "packages/ui-solid/src/shapes/FreehandView.tsx", "intendedEdit": "Canvas-mode theme ink for upgraded strokes while keeping legacy brush===undefined untouched."},
+        {"path": "packages/ui-solid/src/shapes/ShapeView.tsx", "intendedEdit": "Accept canvasMode, pass to FreehandView, dispatch draw.sketch to SketchView."},
+        {"path": "packages/ui-solid/src/test-dom/freehand-views.dom.tsx", "intendedEdit": "New SolidJS browser-DOM test script spawned by freehand-sketch-view.test.ts via test-dom harness (FH-P02)."},
+        {"path": "apps/desktop/src/styles/theme-tokens.test.ts", "intendedEdit": "Add FreehandToolbar.css to UI_SOLID_CHROME_FILES."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Upgraded FreehandView and SketchView resolve dark-canvas theme ink via --nodetto-canvas-crop-line / ruler tokens inside .nodetto-shape-layer while legacy draw.freehand keeps #1d2a2e.",
+        "FreehandToolbar.css uses existing CSS tokens only and passes theme-tokens.test.ts.",
+        "freehand-sketch-view.test.ts (spawning test-dom/freehand-views.dom.tsx), theme-tokens.test.ts, and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/ui-solid/src/freehand-state.ts packages/ui-solid/src/FreehandToolbar.tsx packages/ui-solid/src/shapes/SketchView.tsx packages/ui-solid/src/shapes/FreehandView.tsx packages/ui-solid/src/shapes/ShapeView.tsx packages/ui-solid/src/shapes/freehand-sketch-view.test.ts packages/ui-solid/src/test-dom/freehand-views.dom.tsx apps/desktop/src/styles/theme-tokens.test.ts && bun test packages/ui-solid/src/shapes/freehand-sketch-view.test.ts apps/desktop/src/styles/theme-tokens.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-14-cli-parity-docs",
+      "planPath": "impl-plans/active/freehand-14-cli-parity-docs.md",
+      "progressPath": "impl-plans/active/freehand-14-cli-parity-docs.md",
+      "wave": 6,
+      "dependsOn": ["freehand-02-io-jsonl", "freehand-11-cli-commands"],
+      "writePaths": [
+        "impl-plans/active/freehand-14-cli-parity-docs.md",
+        "apps/cli/src/native-parity/freehand.test.ts",
+        "docs/freehand.md",
+        "README.md",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "apps/cli/src/native-parity/freehand.test.ts", "intendedEdit": "New Bun vs Native CLI parity suite covering types, shapes, edit, validate, format, inspect, export --theme light|dark, export png, and capture --theme light|dark."},
+        {"path": "docs/freehand.md", "intendedEdit": "New user and IR/CLI documentation for Freehand mode, tools, and draw.sketch."},
+        {"path": "README.md", "intendedEdit": "Add concise Freehand feature bullet linking to docs/freehand.md."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Native nodetto-cli builds with isolated CARGO_TARGET_DIR under target/ and CARGO_TERM_QUIET=true, and apps/cli/src/native-parity/freehand.test.ts passes with 0 skips and 0 failures.",
+        "docs/freehand.md documents mode, tools, draw.sketch across all 15 non-cad3d modes, IR schema, and CLI usage; README.md links to docs/freehand.md without emojis."
+      ],
+      "verification": [
+        "env CARGO_TERM_QUIET=true CARGO_TARGET_DIR=\"$PWD/target/freehand-14-cli-parity-docs\" cargo build --release -p nodetto-cli && bunx biome check apps/cli/src/native-parity/freehand.test.ts && NODETTO_CLI_TEST_BINARY=\"$PWD/target/freehand-14-cli-parity-docs/release/nodetto-cli\" bun test apps/cli/src/native-parity/freehand.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-13-ui-inspector",
+      "planPath": "impl-plans/active/freehand-13-ui-inspector.md",
+      "progressPath": "impl-plans/active/freehand-13-ui-inspector.md",
+      "wave": 7,
+      "dependsOn": ["freehand-09-core-gesture-collab", "freehand-12-ui-views-toolbar"],
+      "writePaths": [
+        "impl-plans/active/freehand-13-ui-inspector.md",
+        "packages/ui-solid/src/inspector/SketchSection.tsx",
+        "packages/ui-solid/src/inspector/StrokeSection.tsx",
+        "packages/ui-solid/src/Inspector.tsx",
+        "packages/ui-solid/src/inspector/sketch-section.test.ts",
+        "packages/ui-solid/src/test-dom/freehand-inspector.dom.tsx",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/ui-solid/src/inspector/SketchSection.tsx", "intendedEdit": "New draw.sketch inspector section (label, pad style, capacity notice, draw-inside toggle, preflighted clear/explode/flatten)."},
+        {"path": "packages/ui-solid/src/inspector/StrokeSection.tsx", "intendedEdit": "Add Brush preset select and preflighted Pack into Freehand write box button."},
+        {"path": "packages/ui-solid/src/Inspector.tsx", "intendedEdit": "Add 'draw.sketch': 'Freehand write' typeLabel and dispatch SketchSection."},
+        {"path": "packages/ui-solid/src/test-dom/freehand-inspector.dom.tsx", "intendedEdit": "New SolidJS browser-DOM test script spawned by sketch-section.test.ts via test-dom harness (FH-P02)."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "SketchSection edits label and padStyle, surfaces capacity warning at >512 strokes / >20000 points, toggles draw-inside, and preflights clear/explode/flatten with explicit disable/rejection reasons.",
+        "StrokeSection edits brush preset and preflights Pack into Freehand write box with incompatible-paint/has-references reasons.",
+        "packages/ui-solid/src/inspector/sketch-section.test.ts (spawning test-dom/freehand-inspector.dom.tsx) and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/ui-solid/src/inspector/SketchSection.tsx packages/ui-solid/src/inspector/StrokeSection.tsx packages/ui-solid/src/Inspector.tsx packages/ui-solid/src/inspector/sketch-section.test.ts packages/ui-solid/src/test-dom/freehand-inspector.dom.tsx && bun test packages/ui-solid/src/inspector/sketch-section.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-15a-ui-toolbar-pages",
+      "planPath": "impl-plans/active/freehand-15a-ui-toolbar-pages.md",
+      "progressPath": "impl-plans/active/freehand-15a-ui-toolbar-pages.md",
+      "wave": 7,
+      "dependsOn": ["freehand-08-ui-workspaces", "freehand-12-ui-views-toolbar"],
+      "writePaths": [
+        "impl-plans/active/freehand-15a-ui-toolbar-pages.md",
+        "packages/ui-solid/src/Toolbar.tsx",
+        "packages/ui-solid/src/PageList.tsx",
+        "packages/ui-solid/src/freehand-toolbar.test.ts",
+        "packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/ui-solid/src/Toolbar.tsx", "intendedEdit": "Export dedicated FREEHAND_TOOL_MENU (matching BPMN_TOOL_MENU; leaving TOOL_MENUS untouched per FH-P01) for the universal non-cad3d keyboard-reachable Freehand menu trigger from Select and Actions Freehand section; add New freehand page action and contextual FreehandToolbar mount."},
+        {"path": "packages/ui-solid/src/PageList.tsx", "intendedEdit": "Add New freehand page action disabled when readOnly."},
+        {"path": "packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx", "intendedEdit": "New SolidJS browser-DOM test script spawned by freehand-toolbar.test.ts via test-dom harness (FH-P02)."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Dedicated FREEHAND_TOOL_MENU drives the universal non-cad3d keyboard-reachable Freehand menu trigger from Tool.Select and Actions section while TOOL_MENUS stays untouched; cad3d excludes it; readOnly disables items.",
+        "New freehand page creates kind: 'freehand' from Toolbar and PageList; FreehandToolbar mounts contextually.",
+        "freehand-toolbar.test.ts (spawning test-dom/freehand-toolbar.dom.tsx), Toolbar.test.ts, bpmn-palette.test.ts, and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/ui-solid/src/Toolbar.tsx packages/ui-solid/src/PageList.tsx packages/ui-solid/src/freehand-toolbar.test.ts packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx && bun test packages/ui-solid/src/freehand-toolbar.test.ts packages/ui-solid/src/Toolbar.test.ts packages/ui-solid/src/bpmn-palette.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-15b-ui-canvas-input",
+      "planPath": "impl-plans/active/freehand-15b-ui-canvas-input.md",
+      "progressPath": "impl-plans/active/freehand-15b-ui-canvas-input.md",
+      "wave": 7,
+      "dependsOn": ["freehand-12-ui-views-toolbar"],
+      "writePaths": [
+        "impl-plans/active/freehand-15b-ui-canvas-input.md",
+        "packages/ui-solid/src/FreehandInput.tsx",
+        "packages/ui-solid/src/Canvas.tsx",
+        "packages/ui-solid/src/canvas/visual-units.tsx",
+        "packages/ui-solid/src/interaction/pointer.ts",
+        "packages/ui-solid/src/interaction/keyboard.ts",
+        "packages/ui-solid/src/freehand-ui.test.ts",
+        "packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {"path": "packages/ui-solid/src/Canvas.tsx", "intendedEdit": "Compute/forward canvasMode to visual-units and FreehandInput; clear activeSketchId on explicit non-ink tool switch (except temporary Space pan)."},
+        {"path": "packages/ui-solid/src/canvas/visual-units.tsx", "intendedEdit": "Forward canvasMode to ShapeView."},
+        {"path": "packages/ui-solid/src/FreehandInput.tsx", "intendedEdit": "Support Pen/Marker/Highlighter/Eraser standalone & inside draw.sketch with canvas-mode preview and eraser ring."},
+        {"path": "packages/ui-solid/src/interaction/pointer.ts", "intendedEdit": "Double-click draw.sketch body enters activeSketchId; header double-click edits label."},
+        {"path": "packages/ui-solid/src/interaction/keyboard.ts", "intendedEdit": "Add P/M/K/E/S shortcuts (blocked on cad3d) and strict 3-tier consumed Escape precedence."},
+        {"path": "packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx", "intendedEdit": "New SolidJS browser-DOM test script spawned by freehand-ui.test.ts via test-dom harness (FH-P02)."}
+      ],
+      "artifactRoots": ["target", "tmp/cad3d"],
+      "acceptanceCriteria": [
+        "Pressing V inside an entered draw.sketch immediately releases FreehandInput so dragging moves the sketch; temporary Space pan preserves activeSketchId.",
+        "Escape follows strict 3-tier consumed precedence: (1) cancel in-flight gesture staying in sketch edit, (2) exit activeSketchId keeping sketch selected without deselecting, (3) normal pressEscape deselect.",
+        "freehand-ui.test.ts (spawning test-dom/freehand-canvas.dom.tsx), shortcuts.test.ts, and Biome pass."
+      ],
+      "verification": [
+        "bunx biome check packages/ui-solid/src/FreehandInput.tsx packages/ui-solid/src/Canvas.tsx packages/ui-solid/src/canvas/visual-units.tsx packages/ui-solid/src/interaction/pointer.ts packages/ui-solid/src/interaction/keyboard.ts packages/ui-solid/src/freehand-ui.test.ts packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx && bun test packages/ui-solid/src/freehand-ui.test.ts packages/ui-solid/src/shortcuts.test.ts"
+      ]
+    }
+  ]
+}

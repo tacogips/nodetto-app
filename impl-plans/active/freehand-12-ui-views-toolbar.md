@@ -1,0 +1,51 @@
+# freehand-12-ui-views-toolbar — Freehand UI State, Preset Bar, SketchView, and Canvas-Mode FreehandView
+
+- Wave: 6 | `dependsOn`: `freehand-08-ui-workspaces`, `freehand-09-core-gesture-collab` | Design: `design-docs/specs/design-freehand.md` (Sections 6.3 steps 2-3, 6.4 steps 1-3, FH-D05, FH-D08)
+- Owned source/tests: `packages/ui-solid/src/freehand-state.ts` (new), `packages/ui-solid/src/FreehandToolbar.tsx` (new), `packages/ui-solid/src/FreehandToolbar.css` (new), `packages/ui-solid/src/shapes/SketchView.tsx` (new), `packages/ui-solid/src/shapes/FreehandView.tsx`, `packages/ui-solid/src/shapes/ShapeView.tsx`, `packages/ui-solid/src/shapes/freehand-sketch-view.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-views.dom.tsx` (new), `apps/desktop/src/styles/theme-tokens.test.ts`
+- Plan file: `impl-plans/active/freehand-12-ui-views-toolbar.md` | `artifactRoots`: `target`, `tmp/cad3d`
+
+## Intent & non-goals
+
+Create per-editor freehand UI preset/edit state (`freehand-state.ts`), the contextual preset bar (`FreehandToolbar.tsx`/`.css` using existing CSS tokens only), `SketchView.tsx`, and canvas-mode-aware `FreehandView.tsx` / `ShapeView.tsx` while keeping legacy `draw.freehand` rendering 100% unchanged (`FH-D05`).
+Non-goals: do not edit `apps/desktop/src/styles/canvas.css` (preserve `.nodetto-shape-layer` token pinning); do not edit `Toolbar.tsx`, `Canvas.tsx`, `FreehandInput.tsx`, or `Inspector.tsx` (owned by Wave 7).
+
+## Changes
+
+1. `packages/ui-solid/src/freehand-state.ts` (new):
+   - Export `freehandUiState(editor)` (`WeakMap<Editor, FreehandUiState>`) holding reactive Solid signals for per-brush presets (`pen`, `marker`, `highlighter`: `{ color?, width, opacity, blendMode?, smoothing, streamline }`), eraser settings (`{ mode: "stroke" | "partial", radius: 12 }`), and `activeSketchId` / `setActiveSketchId` (auto-clearing if the target element is deleted, page changes, or `editor.readOnly` becomes true).
+2. `packages/ui-solid/src/FreehandToolbar.tsx` & `FreehandToolbar.css` (new):
+   - Contextual preset bar with keyboard-reachable `<button>`, `<input>`, `<select>` (`aria-label`, `aria-pressed`): quick tools (Select `V`, Pen `P`, Marker `M`, Highlighter `K`, Eraser `E`, Freehand write `S`); color swatches (`FREEHAND_SWATCHES` incl. `"Theme ink"`), width, smoothing, highlighter opacity + blendMode (`Normal`, `Multiply`, `Screen`), eraser mode (`Whole stroke` / `Split`) + radius, and `"Editing Freehand write"` + `"Done (Esc)"` pill when `activeSketchId()` is non-null.
+   - `FreehandToolbar.css`: ONLY existing `--nodetto-*` / `--app-*` CSS custom properties — ZERO raw hex/rgb/hsl color literals! Add `FreehandToolbar.css` to `UI_SOLID_CHROME_FILES` in `apps/desktop/src/styles/theme-tokens.test.ts`.
+3. `packages/ui-solid/src/shapes/FreehandView.tsx` (`FH-D05`):
+   - Accept optional `canvasMode?: "light" | "dark"`.
+   - **Legacy (`semantic.brush === undefined`)**: 100% unchanged (`#1d2a2e` fallback, existing pressure/path branches regardless of `canvasMode`).
+   - **Upgraded (`semantic.brush !== undefined`)**: when `visual.style?.stroke` and `strokeGradient` are absent, resolve `canvasMode === "dark" ? "var(--nodetto-canvas-crop-line, #f8fafc)" : "var(--nodetto-ink, #1d2a2e)"` (explicit color always wins); default `highlighter` opacity to `0.38` when omitted while honoring explicit `0` and `1`.
+4. `packages/ui-solid/src/shapes/SketchView.tsx` (new) & `packages/ui-solid/src/shapes/ShapeView.tsx`:
+   - `ShapeView.tsx`: accept optional `canvasMode?: "light" | "dark"`, pass to `FreehandView`, and dispatch `element.type === "draw.sketch"` to `<SketchView>`.
+   - `SketchView.tsx`: render container rect/border (`var(--nodetto-canvas-ruler-surface, #fffdf8)`, `var(--nodetto-canvas-ruler-line, #d8d2c3)`), `<clipPath>`, O(1) 24x24 `<pattern>` pad tile (`sketchPadPatternSpec`), optional header label (`var(--nodetto-canvas-ruler-text, #596366)`), clipped strokes (default ink via `canvasMode` crop-line/ink rule), and `.nodetto-sketch-editing` ring when `activeSketchId() === element.id`. Explicit `fill`/`stroke`/`stroke.color` always override defaults.
+
+## Pitfalls
+
+- NEVER use raw color literals in `FreehandToolbar.css` (`theme-tokens.test.ts` fails on raw colors).
+- NEVER use `var(--nodetto-ink)` for dark-canvas theme ink inside `.nodetto-shape-layer` (which pins `--nodetto-ink: #1d2a2e`!); use `var(--nodetto-canvas-crop-line, #f8fafc)` when `canvasMode === "dark"` (`FH-D05`).
+- Keep `FreehandView` legacy (`semantic.brush === undefined`) 100% untouched.
+- **SolidJS DOM test harness (`FH-P02`)**: root `bunfig.toml` preloads `solid-js/h` SSR mode; place interactive DOM renders in `packages/ui-solid/src/test-dom/freehand-views.dom.tsx` and spawn it from `packages/ui-solid/src/shapes/freehand-sketch-view.test.ts` via `Bun.spawnSync` with `--conditions=browser --config=./test-dom/bunfig.toml --preload ./test-dom/setup.ts` (imitate `packages/ui-solid/src/cad-palette.test.ts:59-75` and `PageList.test.tsx`). Never edit `test-dom/setup.ts` or `bunfig.toml`.
+
+## Tests (input -> expected)
+
+- `packages/ui-solid/src/shapes/freehand-sketch-view.test.ts` + `packages/ui-solid/src/test-dom/freehand-views.dom.tsx`:
+  - Inside `.nodetto-canvas.nodetto-canvas-dark` + `.nodetto-shape-layer`: upgraded `draw.freehand` (omitted color) resolves `var(--nodetto-canvas-crop-line, #f8fafc)`; legacy `draw.freehand` keeps `#1d2a2e`; explicit `#dc2626` wins; `SketchView` uses ruler surface/line/text tokens, single `<pattern>` for `dots`, and editing ring when `activeSketchId` matches.
+  - `FreehandToolbar` preset changes update `freehandUiState(editor)` cleanly and `"Done (Esc)"` clears `activeSketchId`.
+- `apps/desktop/src/styles/theme-tokens.test.ts`: passes with `FreehandToolbar.css` included.
+
+## Acceptance criteria
+
+- Views, state, and preset bar match Sections 6.3-6.4 and `FH-D05`/`FH-D08`; both tests and Biome pass.
+
+## Verification
+
+- `bunx biome check packages/ui-solid/src/freehand-state.ts packages/ui-solid/src/FreehandToolbar.tsx packages/ui-solid/src/shapes/SketchView.tsx packages/ui-solid/src/shapes/FreehandView.tsx packages/ui-solid/src/shapes/ShapeView.tsx packages/ui-solid/src/shapes/freehand-sketch-view.test.ts packages/ui-solid/src/test-dom/freehand-views.dom.tsx apps/desktop/src/styles/theme-tokens.test.ts && bun test packages/ui-solid/src/shapes/freehand-sketch-view.test.ts apps/desktop/src/styles/theme-tokens.test.ts`
+
+## Progress
+
+Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
