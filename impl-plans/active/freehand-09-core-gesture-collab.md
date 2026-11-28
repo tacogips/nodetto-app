@@ -1,6 +1,6 @@
 # freehand-09-core-gesture-collab — FreehandGesture Upgrade, FreehandEraserGesture, Core Re-Exports, and Collab Yjs Convergence
 
-- Wave: 4 (continuation s985) | `dependsOn`: `freehand-05c-eraser-planner` (accepted dependency `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, FH-D07, FH-D08)
+- Wave: 2 (amended s985 round 1) | `dependsOn`: `freehand-05c-eraser-planner` (accepted dependency `freehand-06-core-actions` landed at `7b486d5`; `freehand-05a`/`05b` promoted to `acceptedDependencies`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, FH-D07, FH-D08)
 - Owned source/tests: `packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`, `packages/core/src/freehand-gesture.test.ts`, `packages/collab/src/diff.test.ts`
 - Plan file: `impl-plans/active/freehand-09-core-gesture-collab.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -46,6 +46,10 @@ Non-goals: do not modify `packages/collab/src/diff.ts` or any Yjs sync protocol/
 ## Verification
 
 - `bunx biome check packages/core/src/freehand-gesture.ts packages/core/src/index.ts packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts && bun test packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts`
+
+## Amendment 2026-11-29 (blocked-wave-scope-or-contract, round 1)
+
+- **Decision**: Reindexed from Wave 4 to amended Wave 2 after promoting the 5 accepted Wave 1-3 s985 plans to `acceptedDependencies` in `impl-plans/active/freehand-s985-dispatch.json`. Active `dependsOn` remains `["freehand-05c-eraser-planner"]`; `planId`, `writePaths`, `sharedPaths`, `artifactRoots`, acceptance criteria, and verification are unchanged.
 
 ## Progress
 

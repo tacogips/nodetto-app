@@ -1,6 +1,6 @@
 # freehand-14-cli-parity-docs — Native CLI Parity Test and Freehand User Documentation
 
-- Wave: 5 (continuation s985; parallel with `freehand-15b-ui-canvas-input`) | `dependsOn`: `freehand-09-core-gesture-collab` (waits until `packages/core/src` is frozen before `apps/cli/native/build.rs` bundles it; accepted dependencies `freehand-02-io-jsonl` and `freehand-11-cli-commands` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 7 step 3, 8, 9 Slice 8)
+- Wave: 3 (amended s985 round 1; parallel with `freehand-15b-ui-canvas-input`) | `dependsOn`: `freehand-09-core-gesture-collab` (waits until `packages/core/src` is frozen before `apps/cli/native/build.rs` bundles it; accepted dependencies `freehand-02-io-jsonl` and `freehand-11-cli-commands` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 7 step 3, 8, 9 Slice 8)
 - Owned source/tests: `apps/cli/src/native-parity/freehand.test.ts` (new), `docs/freehand.md` (new), `README.md`
 - Plan file: `impl-plans/active/freehand-14-cli-parity-docs.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -41,6 +41,10 @@ Non-goals: do not modify Rust crate source unless a real parity bug appears (rep
 ## Verification
 
 - `env CARGO_TERM_QUIET=true CARGO_TARGET_DIR="$PWD/target/freehand-14-cli-parity-docs" cargo build --release -p nodetto-cli && bunx biome check apps/cli/src/native-parity/freehand.test.ts && NODETTO_CLI_TEST_BINARY="$PWD/target/freehand-14-cli-parity-docs/release/nodetto-cli" bun test apps/cli/src/native-parity/freehand.test.ts`
+
+## Amendment 2026-11-29 (blocked-wave-scope-or-contract, round 1)
+
+- **Decision**: Reindexed from Wave 5 to amended Wave 3 (parallel with `freehand-15b-ui-canvas-input`) after promoting the 5 accepted Wave 1-3 s985 plans to `acceptedDependencies` in `impl-plans/active/freehand-s985-dispatch.json`. Active `dependsOn` remains `["freehand-09-core-gesture-collab"]`; `planId`, `writePaths`, `sharedPaths`, `artifactRoots`, acceptance criteria, and verification are unchanged.
 
 ## Progress
 

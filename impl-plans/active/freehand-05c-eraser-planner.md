@@ -1,6 +1,6 @@
 # freehand-05c-eraser-planner — Rendered-Metric planEraseSegment, AABB Early Reject, Sketch Mapping, Dash Phase, Reference Safety, and Capacity Preflight
 
-- Wave: 3 (continuation s985; split 3 of 3 from `freehand-05-core-eraser`) | `dependsOn`: `freehand-05b-eraser-pressure` | Design: `design-docs/specs/design-freehand.md` (Sections 3 `FH-D02`, `FH-D07`, `FH-D10`, 5.4 steps 1-2 & 5-7, plus `FH-S985-ZERO-LENGTH-DASH` survivor phase)
+- Wave: 1 (amended s985 round 1; split 3 of 3 from `freehand-05-core-eraser`) | `dependsOn`: none (accepted dependency `freehand-05b-eraser-pressure` verified at Wave 3 integration review; `packages/core/src/freehand/eraser.ts` sha256 `c62f5612b740681d7e384ba0644c488be35c981bf4f59f2e8c0357e5e9c7190e`, `eraser.test.ts` sha256 `e383ea537400545ce04dd723ba922762b6ed7e50d46ec56cc8846f3ed5995d92`) | Design: `design-docs/specs/design-freehand.md` (Sections 3 `FH-D02`, `FH-D07`, `FH-D10`, 5.4 steps 1-2 & 5-7, plus `FH-S985-ZERO-LENGTH-DASH` survivor phase)
 - Owned source/tests: `packages/core/src/freehand/eraser.ts`, `packages/core/src/freehand/eraser.test.ts`
 - Plan file: `impl-plans/active/freehand-05c-eraser-planner.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -53,6 +53,12 @@ Non-goals: do NOT edit `packages/core/src/freehand-gesture.ts` or `packages/core
 ## Verification
 
 - `bunx biome check packages/core/src/freehand/eraser.ts packages/core/src/freehand/eraser.test.ts && bun test packages/core/src/freehand/eraser.test.ts`
+
+## Amendment 2026-11-29 (blocked-wave-scope-or-contract, round 1)
+
+- **Blocker resolved**: Wave 4 worker blocked on `implementation-dependency` because `freehand-05b-eraser-pressure` appeared in active `dependsOn` while the worker observed `fanoutItem.acceptedPlanIds` lacking it (even though `freehand-05b-eraser-pressure` had already passed Wave 3 integration review and landed in the working tree).
+- **Decision**: Promoted the 5 accepted Wave 1-3 s985 plans (`freehand-05a-eraser-caps-dash`, `freehand-12-ui-views-toolbar`, `freehand-13-ui-inspector`, `freehand-15a-ui-toolbar-pages`, `freehand-05b-eraser-pressure`) into `acceptedDependencies` in `impl-plans/active/freehand-s985-dispatch.json` and removed them from active `plans[]`. Set `freehand-05c-eraser-planner` to amended Wave 1 with `dependsOn: []`.
+- **Scope & contract**: Unchanged. `planId`, `writePaths`, `sharedPaths`, `artifactRoots`, acceptance criteria, and verification remain identical; `freehand-05b-eraser-pressure` is already satisfied in the amended checkpoint baseline (`packages/core/src/freehand/eraser.ts` sha256 `c62f5612b740681d7e384ba0644c488be35c981bf4f59f2e8c0357e5e9c7190e`, 34/34 tests passing).
 
 ## Progress
 

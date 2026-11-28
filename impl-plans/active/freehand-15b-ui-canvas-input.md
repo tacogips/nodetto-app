@@ -1,13 +1,13 @@
 # freehand-15b-ui-canvas-input — Canvas Mode Propagation, FreehandInput Direct Ink Entry, Double-Click, Tool-Switch Exit, and Escape Precedence
 
-- Wave: 5 (continuation s985; parallel with `freehand-14-cli-parity-docs`) | `dependsOn`: `freehand-09-core-gesture-collab`, `freehand-12-ui-views-toolbar`, `freehand-15a-ui-toolbar-pages` | Design: `design-docs/specs/design-freehand.md` (Section 6.4 steps 1, 4, 5, FH-D05, FH-D08, FH-D09)
+- Wave: 3 (amended s985 round 1; parallel with `freehand-14-cli-parity-docs`) | `dependsOn`: `freehand-09-core-gesture-collab` (accepted dependencies `freehand-12-ui-views-toolbar`, `freehand-13-ui-inspector`, and `freehand-15a-ui-toolbar-pages` verified at Wave 1-2 integration reviews and promoted to `acceptedDependencies`) | Design: `design-docs/specs/design-freehand.md` (Section 6.4 steps 1, 4, 5, FH-D05, FH-D08, FH-D09)
 - Owned source/tests: `packages/ui-solid/src/FreehandInput.tsx`, `packages/ui-solid/src/Canvas.tsx`, `packages/ui-solid/src/canvas/visual-units.tsx`, `packages/ui-solid/src/interaction/pointer.ts`, `packages/ui-solid/src/interaction/keyboard.ts`, `packages/ui-solid/src/freehand-ui.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx` (new)
 - Plan file: `impl-plans/active/freehand-15b-ui-canvas-input.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
 ## Intent & non-goals
 
 Propagate `canvasMode` from `Canvas.tsx` to `visual-units.tsx` (`ShapeView`) and `FreehandInput.tsx`, upgrade `FreehandInput.tsx` to support Pen/Marker/Highlighter/Eraser on standalone strokes and inside `draw.sketch` with live canvas-mode preview, wire double-click entry + `P`/`M`/`K`/`E`/`S` tool shortcuts, enforce explicit non-ink tool-switch exit (`V` immediately moves a sketch) while preserving temporary Space pan, and enforce strict 3-tier consumed `Escape` precedence (`FH-D09`).
-Non-goals: do not edit `Toolbar.tsx` or `PageList.tsx` (owned in parallel by Wave 7 `freehand-15a-ui-toolbar-pages`) or `Inspector.tsx` (owned by `freehand-13-ui-inspector`).
+Non-goals: do not edit `Toolbar.tsx` or `PageList.tsx` (completed in accepted dependency `freehand-15a-ui-toolbar-pages`) or `Inspector.tsx` (completed in accepted dependency `freehand-13-ui-inspector`).
 
 ## Changes
 
@@ -50,6 +50,11 @@ Non-goals: do not edit `Toolbar.tsx` or `PageList.tsx` (owned in parallel by Wav
 ## Verification
 
 - `bunx biome check packages/ui-solid/src/FreehandInput.tsx packages/ui-solid/src/Canvas.tsx packages/ui-solid/src/canvas/visual-units.tsx packages/ui-solid/src/interaction/pointer.ts packages/ui-solid/src/interaction/keyboard.ts packages/ui-solid/src/freehand-ui.test.ts packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx && bun test packages/ui-solid/src/freehand-ui.test.ts packages/ui-solid/src/shortcuts.test.ts`
+
+## Amendment 2026-11-29 (blocked-wave-scope-or-contract, round 1)
+
+- **Decision**: Promoted already-accepted prerequisites `freehand-12-ui-views-toolbar` and `freehand-15a-ui-toolbar-pages` (plus `freehand-13-ui-inspector`) to `acceptedDependencies` in `impl-plans/active/freehand-s985-dispatch.json`, narrowing active `dependsOn` to `["freehand-09-core-gesture-collab"]` and reindexing to amended Wave 3 (parallel with `freehand-14-cli-parity-docs`). This prevents the Wave 4 `fanoutItem.dependsOn` vs `fanoutItem.acceptedPlanIds` admission conflict on already-accepted prerequisites.
+- **Scope & contract**: Unchanged. `planId`, `writePaths`, `sharedPaths`, `artifactRoots`, acceptance criteria, and verification remain identical.
 
 ## Progress
 
