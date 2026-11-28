@@ -119,6 +119,8 @@ not proofs.
 | B6 | Overlap: box bounds are integers (sketch grid values in nanometres, at most `Number.MAX_SAFE_INTEGER / 2`), so every comparison is exact. |
 | B7 | Sorting: `Array.prototype.sort` with a comparator that is a strict total order returns the unique sorted order, which the model computes with its own sort and the same comparator. |
 | B8 | Undo store model: an element is reduced to its id and one integer value (`visual.x`). Only the failures that depend on presence are modelled (create of an existing id, update of a missing id); element validation, references, cascades and pages are outside the model and the conformance test uses elements for which they are inert. |
+| B9 | Freehand page content, sketch runs, and eraser decision model: `draw.sketch` (registry category `"node"`) and `draw.freehand` (registry category `"annotation"`) are non-CAD, non-resource types (`isResource = false` in `pageAccepts`), verified directly against `getElementTypeDefinition` in the conformance test. Each `FreehandPoint` payload is abstracted to an `Int` (`x` coordinate with `y = 0`) and `SketchPoint.break === true` to `Bool`. Eraser geometry (`splitRunByEraser`, hit detection, pressure outlines, dash-segment enumeration, container `memberIds` updates) is outside the model; `decideSketchErase` and `decideFreehandErase` model the post-hit decision rules of `planSketchElement` and `planFreehandElement` (with `EraserMode.split` standing for TypeScript `"partial"` mode so Lean sources never contain the audit-forbidden standalone word `partial`), and the conformance test constructs real `draw.sketch` and `draw.freehand` elements in an `Editor` to exercise `planEraseSegment` end to end. |
+| B10 | Freehand dash-phase preservation (`phasePreservedDashOffset`): floating-point inputs are modelled as integer-scaled dyadic rationals `n / 2^k` at a fixed safe power-of-two scale (`0 ≤ k ≤ 512`, so `2^k` and `2^-k` are exact normal IEEE-754 binary64 powers of two; conformance vectors use `k = 10`, `scale = 1024`). Single-call exactness requires individually representable safe integer operands and exact intermediate arithmetic: `|oldOffsetScaled| < 2^53`, `|sStartScaled| < 2^53`, `0 < cycleScaled ≤ 2^52`, and `|oldOffsetScaled + sStartScaled| < 2^53`. On this domain every operand, the sum `oldOffset + sStart`, the truncated remainder `r = (oldOffset + sStart) % cycle`, the shifted value `r + cycle` (bounded in `[1, 2^53 - 1]` or `+cycle`), and the final remainder `(r + cycle) % cycle` are exact in binary64 with no rounding, agreeing bit-for-bit with Lean `Int.tmod` and yielding `+0` (never `-0`, verified via `Object.is`). Transferring multi-call theorems to TypeScript additionally requires exact preprocessing of derived shifts and single-call satisfaction at every call: `phasePreservedDashOffset_compose` requires `|s1Scaled + s2Scaled| < 2^53` and single-call preconditions for `(o, s1, c)`, `(phase(o, s1, c), s2, c)`, and `(o, s1 + s2, c)`; `phasePreservedDashOffset_cycle_multiple` requires `|k| < 2^53`, `|k * cycleScaled| < 2^53`, `|sStartScaled + k * cycleScaled| < 2^53`, and single-call preconditions for `(o, s, c)` and `(o, s + k * c, c)`. Non-dyadic IEEE-754 rounding, operands or intermediate sums/products outside these bounds, non-finite sums (note: finite dash-array entries do not guarantee a finite `cycle` sum in JavaScript), `cycle <= 0`, `NaN`, and `±Infinity` lie outside the model. |
 
 ## 4. Module list
 
@@ -132,6 +134,8 @@ not proofs.
 | `Nodetto.Undo` | `undo.json` | `vectors-undo` | `packages/core/src/history.ts`, `packages/core/src/commands.ts` (`applyCommands`) | `packages/core/src/history.formal.test.ts` |
 | `Nodetto.Merge` | `merge.json` | `vectors-merge` | `packages/core/src/document-merge.ts` (`mergeValue`, `mergeById`) | `packages/core/src/document-merge.formal.test.ts` |
 | `Nodetto.Overlap` | `overlap.json` | `vectors-overlap` | `packages/core/src/cad/loops.ts` (`overlappingPairs`) | `packages/core/src/cad/loops.formal.test.ts` |
+| `Nodetto.CadEnclosure` | `cad-enclosure.json` | `vectors-cad-enclosure` | `packages/ir/src/page-content.ts`, `packages/core/src/cad/enclosure.ts` | `packages/core/src/cad/enclosure.formal.test.ts` |
+| `Nodetto.Freehand` | `freehand.json` | `vectors-freehand` | `packages/ir/src/types.ts` (`pageModeOf`), `packages/ir/src/page-content.ts` (`pageAcceptsElementType`), `packages/core/src/shapes/sketch.ts` (`strokePointRuns`), `packages/core/src/freehand/eraser.ts` (`joinSketchPointRuns`, `phasePreservedDashOffset`, `planEraseSegment`) | `packages/core/src/freehand/freehand.formal.test.ts` |
 
 `Nodetto.ZOrder` imports `Nodetto.Fractional` (key generation). No other
 module imports another.
@@ -149,6 +153,7 @@ Each finding is recorded in `docs/formal.md` with its fix.
 | D5 | Z-order: after `reorderCommands`, keys are distinct and sorted in the target order only when something moves. When the order is already the current order, no command is emitted and tied foreign keys stay tied. | Code: `sameOrder` early return. | Intended ("empty when nothing has to move"; store order already reads as the target). `reorderCommands_spec` takes the hypothesis `targetIds elements order ≠ elements.map Prod.fst`; `reorderCommands_unchanged` covers the other case. |
 | D6 | Fractional: `Rng` is typed `() => number`, and an rng that returns `NaN` makes `randomDigitBetween` return `NaN` (`Math.max(0, NaN)` is `NaN`), so `keyBetween("1", "3", () => NaN)` returns `undefined` instead of a key between the bounds. | Reproduced by the Step 3 review with `node` on the current `fractional.ts`. | Code fixed in `fractional.ts`: when `Math.floor(rng() * span)` is `NaN`, the offset is 0 (the lowest digit above `low`); finite and infinite values keep today's clamp, so ordinary draws give unchanged results. With this fix every reachable offset maps to a Lean draw (B2) and `keyBetween_between` covers every rng. Regression in `fractional.test.ts` (fails before, passes after): `keyBetween("1", "3", () => NaN)` is `"2"`; for the absent bound, `keyAfter(null, () => NaN)` is a valid fractional key; for a valid bound, `keyAfter("V", () => NaN)` is a valid key greater than `"V"`; for the foreign bound, `keyAfter("x!", () => NaN)` is exactly `"x!1"` and greater than `"x!"`. The foreign prefix is kept, so this result is not a fractional key, as `keyAfter_gt` allows; before the fix it is `"x!undefined"`. A fixed numeric rng gives the same keys as before. Validity is asserted only for absent and valid bounds, matching `keyAfter_valid` and `keyAfter_none_valid`. |
 | D7 | Fractional: the no-room descent of `midpoint` (`DIGITS[low] + midpoint(lower.slice(1), null, rng)`) recurses once per maximum digit `z` of `lower`, so valid keys with a long run of `z` exhaust the JavaScript call stack. Counterexample: `last = "z".repeat(32768)`, `lo = "y" + last`, `hi = "z"` (all valid, `lo < hi`); `keyBetween(lo, hi, () => 0)` and `keyAfter(last, () => 0)` throw `RangeError: Maximum call stack size exceeded` on Bun 1.4.4, while the total Lean model returns `lo ++ "1"` and `last ++ "1"`, so `keyBetween_between` and `keyAfter_gt` hold for the model but not for the code. | Reproduced by the Step 3 review with a Bun probe (exit 1, transcript ecf9b3). | Code defect, code fixed in `fractional.ts`; the theorem statements, the valid-key domain and the model do not change, and no key-length limit is introduced. Once `upper` is `null` (the only case that can descend more than once; the shared-prefix and truncation steps happen at most once before it), `midpoint` runs the descent as a loop over the positions of `lower`: at position `i` it takes `low` as the digit of `lower` at `i` (0 past its end) and, while `BASE - low <= 1`, keeps that digit and moves to `i + 1`; otherwise it returns the kept prefix (`lower.slice(0, i)` after the shared prefix and earlier kept digits) followed by `DIGITS[randomDigitBetween(low, BASE, rng)]`. Outputs and rng consumption (exactly one draw, at the final digit) are identical to the recursion for every input that does not overflow, so the committed vectors and the D6 behaviour stay unchanged. Each loop iteration corresponds to one `midpoint lower none` call of the Lean model, which stays recursive (section 6.1). Regressions in `fractional.test.ts` (fail before, pass after): with `last` and `lo` as above, `keyBetween(lo, "z", () => 0)` is exactly `lo + "1"`, valid, and `lo < k < "z"`; `keyAfter(last, () => 0)` is exactly `last + "1"`, valid, and greater than `last`. |
+| D8 | Freehand run rejoining: `planSketchElement` (`packages/core/src/freehand/eraser.ts`) joins `survivingRuns` inline using `i === 0 ? stripBreak(pt) : { ...stripBreak(pt), break: true }` after `if (!run || !run.length) continue`. If an empty run precedes a non-empty run (e.g. `[[], [p1, p2]]`), skipping `i = 0` causes `i = 1` to attach a stray `break: true` to the very first emitted point, violating `joinRuns_no_leading_break`. | Code reading of `packages/core/src/freehand/eraser.ts` lines 1533-1548; unreachable in current `planSketchElement` because `strokePointRuns` and `if (surviving.points.length)` only push non-empty runs, but violates totality when extracted for direct conformance testing. | Extract `export function joinSketchPointRuns(runs: readonly (readonly SketchPoint[])[]): SketchPoint[]` in `packages/core/src/freehand/eraser.ts` (named export only, called by `planSketchElement`) and check `joined.length === 0` instead of `i === 0` when deciding whether to emit `break: true`. Regression test in `packages/core/src/freehand/eraser.test.ts` covers `joinSketchPointRuns([[], [{ x: 1, y: 2, break: true }, { x: 3, y: 4, break: true }]])` having no leading or interior `break`. |
 
 Code changes this design requires (all small):
 
@@ -163,8 +168,13 @@ Code changes this design requires (all small):
   exports only; `packages/core/src/index.ts` is not changed).
 - `packages/core/src/cad/loops.ts`: `export` on `overlappingPairs` (named
   export only; not re-exported).
-- No change to `delimited.ts`, `rotate.ts`, `history.ts`, `commands.ts` or
-  `packages/nmesh/src`.
+- `packages/core/src/freehand/eraser.ts`: D8 extract `export function joinSketchPointRuns`
+  (named export only; `packages/core/src/index.ts` is not changed) using
+  `joined.length === 0` so empty leading runs never emit a leading `break: true`,
+  and call it from `planSketchElement`.
+- No change to `delimited.ts`, `rotate.ts`, `history.ts`, `commands.ts`,
+  `packages/nmesh/src`, `packages/ir/src/types.ts`, `packages/ir/src/page-content.ts`,
+  or `packages/core/src/shapes/sketch.ts`.
 
 ## 6. Models and theorem statements
 
@@ -1167,6 +1177,249 @@ theorem pcb_enclosure_vertical_stack (inp : PcbEnclosureInput) (d : PcbEnclosure
     d.baseOffsetZ + inp.floorThickness + inp.standoffHeight = 0
 ```
 
+### 6.10 Freehand mode, sketch runs, dash phase and eraser rules (`design-freehand.md`, `packages/ir/src/types.ts`, `packages/ir/src/page-content.ts`, `packages/core/src/shapes/sketch.ts`, `packages/core/src/freehand/eraser.ts`)
+
+`Nodetto.Freehand` models four specification areas on branch `feat/freehand-mode`
+with zero open statements in `Nodetto.Freehand` (all 24 theorems below are
+required and must be proved with no gaps):
+
+1. Page-mode resolution (`pageModeOf`) and CAD page-content isolation (`pageAcceptsElementType`).
+2. Sketch point-run break splitting (`strokePointRuns`) and run rejoining (`joinSketchPointRuns`).
+3. Eraser dash-phase preservation (`phasePreservedDashOffset`) on integer-scaled dyadic units (B10).
+4. Eraser decision rules (`planSketchElement` `MAX_SKETCH_POINTS` capacity preflight and `planFreehandElement` FH-D10 reference safety).
+
+Audit token-scan note: `formal/scripts/audit.ts` rejects the standalone word
+`partial` anywhere in `formal/**/*.lean` (identifiers, comments, and string
+literals). The Lean model therefore names the second `EraserMode` constructor
+`split` (standing for TypeScript `"partial"` mode), emits `"splitMode": true`
+in `formal/vectors/freehand.json`, and avoids the standalone word `partial` in
+all Lean comments and literals. Also `PageMode` names `"class"` as `umlClass`
+because `class` is a Lean 4 keyword.
+
+Model (B9, B10; `formal/Nodetto/Freehand/Model.lean`):
+
+```text
+inductive PageKind where
+  | freeform | erd | uml | sequence | state | flowchart
+  | architecture | bpmn | breadboard | pcb | freehand | cad3d
+  deriving Repr, BEq, DecidableEq
+
+inductive PageMode where
+  | flow | freehand | app | web | erd | umlClass | component | usecase
+  | sequence | state | flowchart | bpmn | breadboard | pcb | cad3d | all
+  deriving Repr, BEq, DecidableEq
+
+def dedicatedPageMode : PageKind → Option PageMode
+def kindPageMode : PageKind → Option PageMode
+def pageModeOf (kind : PageKind) (mode : Option PageMode) : Option PageMode
+def isCadType (elemType : String) : Bool
+def pageAccepts (kind : PageKind) (elemType : String) (isResource : Bool) : Bool
+
+structure SketchPt where
+  payload : Int
+  isBreak : Bool
+  deriving Repr, BEq, DecidableEq
+
+def strokePointRuns (points : List SketchPt) : List (List Int)
+def joinRuns (runs : List (List Int)) : List SketchPt
+
+def phasePreservedDashOffset (oldOffset sStart cycle : Int) : Int :=
+  Int.tmod (Int.tmod (oldOffset + sStart) cycle + cycle) cycle
+
+def maxSketchPoints : Nat := 20000
+def maxPathPoints : Nat := 20000
+
+inductive EraserMode where
+  | stroke
+  | split
+  deriving Repr, BEq, DecidableEq
+
+inductive EraseRejection where
+  | capacity
+  | hasReferences
+  deriving Repr, BEq, DecidableEq
+
+inductive SketchEraseDecision where
+  | noop
+  | updateSketch (erased : Nat)
+  | rejected (reason : EraseRejection)
+  deriving Repr, BEq, DecidableEq
+
+def SketchEraseDecision.commandCount : SketchEraseDecision → Nat
+  | .noop => 0
+  | .updateSketch _ => 1
+  | .rejected _ => 0
+
+def decideSketchErase (mode : EraserMode) (changed : Bool)
+    (currentTotal nextTotal erased : Nat) : SketchEraseDecision
+
+inductive FreehandEraseDecision where
+  | noop
+  | deleteOriginal
+  | updateInPlace
+  | splitKeepOriginal (createdCount : Nat)
+  | rejected (reason : EraseRejection)
+  deriving Repr, BEq, DecidableEq
+
+def FreehandEraseDecision.commandCount : FreehandEraseDecision → Nat
+  | .noop => 0
+  | .deleteOriginal => 1
+  | .updateInPlace => 2
+  | .splitKeepOriginal createdCount => 2 + createdCount
+  | .rejected _ => 0
+
+def FreehandEraseDecision.erasedCount : FreehandEraseDecision → Nat
+  | .noop => 0
+  | .deleteOriginal => 1
+  | .updateInPlace => 1
+  | .splitKeepOriginal _ => 1
+  | .rejected _ => 0
+
+inductive RunIdSlot where
+  | original
+  | fresh (index : Nat)
+  deriving Repr, BEq, DecidableEq
+
+def FreehandEraseDecision.runSlots : FreehandEraseDecision → List RunIdSlot
+  | .noop => []
+  | .deleteOriginal => []
+  | .updateInPlace => [.original]
+  | .splitKeepOriginal createdCount =>
+      .original :: (List.range createdCount).map RunIdSlot.fresh
+  | .rejected _ => []
+
+def decideFreehandErase (mode : EraserMode) (hit : Bool) (survivingRuns : Nat)
+    (hasCascadingReferrers : Bool) (maxRunPoints : Nat) : FreehandEraseDecision
+```
+
+Model semantics (binding):
+
+- `dedicatedPageMode` maps `bpmn`, `breadboard`, `pcb`, `cad3d` to `some` of
+  their namesake `PageMode` and all other kinds to `none`. `kindPageMode` maps
+  `freehand -> some .freehand`, `erd -> some .erd`, `uml -> some .umlClass`,
+  `sequence -> some .sequence`, `state -> some .state`,
+  `flowchart -> some .flowchart`, and all others to `none`. `pageModeOf` checks
+  `kind == .cad3d` first (returning `some .cad3d`), then `mode == some .freehand`
+  (returning `some .freehand`), then `dedicatedPageMode kind`, then
+  `(if mode == some .cad3d then none else mode)`, then `kindPageMode kind`.
+- `isCadType elemType` is `elemType.startsWith "cad."`. `pageAccepts` returns
+  `kind == .cad3d` when `isCadType elemType`, else `true` when `kind != .cad3d`,
+  else `isResource`.
+- `strokePointRuns` mirrors the single-pass loop of `sketch.ts`: starts a new
+  run whenever `p.isBreak && !cur.isEmpty` and appends `p.payload` to the active
+  run, flushing any non-empty trailing run. `joinRuns` skips empty runs, sets
+  `isBreak := false` on the first point of the first emitted run, `isBreak := true`
+  on the first point of every subsequent emitted run, and `isBreak := false` on
+  all interior points.
+- `decideSketchErase` returns `.noop` when `!changed`, `.rejected .capacity` when
+  `mode == .split && nextTotal > max maxSketchPoints currentTotal`, and
+  `.updateSketch erased` otherwise.
+- `decideFreehandErase` returns `.noop` when `!hit`, `.deleteOriginal` when
+  `mode == .stroke || survivingRuns == 0`, `.rejected .hasReferences` when
+  `survivingRuns >= 2 && hasCascadingReferrers`, `.rejected .capacity` when
+  `maxRunPoints > maxPathPoints`, `.updateInPlace` when `survivingRuns == 1`,
+  and `.splitKeepOriginal (survivingRuns - 1)` otherwise.
+
+```lean Nodetto.Freehand
+theorem pageModeOf_freehand_default :
+    pageModeOf .freehand none = some .freehand
+
+theorem pageModeOf_freehand_selectable (kind : PageKind) (h : kind ≠ .cad3d) :
+    pageModeOf kind (some .freehand) = some .freehand
+
+theorem pageModeOf_cad3d_locked (mode : Option PageMode) :
+    pageModeOf .cad3d mode = some .cad3d
+
+theorem pageModeOf_non_cad3d_never_cad3d (kind : PageKind) (mode : Option PageMode)
+    (h : kind ≠ .cad3d) :
+    pageModeOf kind mode ≠ some .cad3d
+
+theorem freehand_shapes_accepted_non_cad3d (kind : PageKind) (elemType : String)
+    (hk : kind ≠ .cad3d) (ht : elemType = "draw.sketch" ∨ elemType = "draw.freehand") :
+    pageAccepts kind elemType false = true
+
+theorem freehand_shapes_rejected_on_cad3d (elemType : String)
+    (ht : elemType = "draw.sketch" ∨ elemType = "draw.freehand") :
+    pageAccepts .cad3d elemType false = false
+
+theorem freehand_page_rejects_cad (elemType : String) (isResource : Bool)
+    (hcad : isCadType elemType = true) :
+    pageAccepts .freehand elemType isResource = false
+
+theorem strokePointRuns_flatten (points : List SketchPt) :
+    (strokePointRuns points).flatten = points.map SketchPt.payload
+
+theorem strokePointRuns_total_points (points : List SketchPt) :
+    ((strokePointRuns points).map List.length).sum = points.length
+
+theorem strokePointRuns_nonempty (points : List SketchPt) :
+    ∀ r ∈ strokePointRuns points, r ≠ []
+
+theorem strokePointRuns_joinRuns (runs : List (List Int))
+    (h : ∀ r ∈ runs, r ≠ []) :
+    strokePointRuns (joinRuns runs) = runs
+
+theorem joinRuns_no_leading_break (runs : List (List Int))
+    (p : SketchPt) (rest : List SketchPt) (h : joinRuns runs = p :: rest) :
+    p.isBreak = false
+
+theorem phasePreservedDashOffset_bounds (oldOffset sStart cycle : Int) (hc : 0 < cycle) :
+    0 ≤ phasePreservedDashOffset oldOffset sStart cycle ∧
+      phasePreservedDashOffset oldOffset sStart cycle < cycle
+
+theorem phasePreservedDashOffset_compose (oldOffset s1 s2 cycle : Int) (hc : 0 < cycle) :
+    phasePreservedDashOffset (phasePreservedDashOffset oldOffset s1 cycle) s2 cycle =
+      phasePreservedDashOffset oldOffset (s1 + s2) cycle
+
+theorem phasePreservedDashOffset_zero_shift (oldOffset cycle : Int)
+    (hc : 0 < cycle) (hlo : 0 ≤ oldOffset) (hhi : oldOffset < cycle) :
+    phasePreservedDashOffset oldOffset 0 cycle = oldOffset
+
+theorem phasePreservedDashOffset_cycle_multiple (oldOffset sStart k cycle : Int)
+    (hc : 0 < cycle) :
+    phasePreservedDashOffset oldOffset (sStart + k * cycle) cycle =
+      phasePreservedDashOffset oldOffset sStart cycle
+
+theorem sketchErase_wholeStroke_always_allowed (currentTotal nextTotal erased : Nat) :
+    decideSketchErase .stroke true currentTotal nextTotal erased = .updateSketch erased
+
+theorem sketchErase_split_succeeds_iff (currentTotal nextTotal erased : Nat) :
+    decideSketchErase .split true currentTotal nextTotal erased = .updateSketch erased ↔
+      nextTotal ≤ max maxSketchPoints currentTotal
+
+theorem sketchErase_split_rejects_atomic (currentTotal nextTotal erased : Nat)
+    (h : nextTotal > max maxSketchPoints currentTotal) :
+    decideSketchErase .split true currentTotal nextTotal erased = .rejected .capacity ∧
+      (decideSketchErase .split true currentTotal nextTotal erased).commandCount = 0
+
+theorem freehandErase_zero_runs_deletes (mode : EraserMode)
+    (hasCascadingReferrers : Bool) (maxRunPoints : Nat) :
+    decideFreehandErase mode true 0 hasCascadingReferrers maxRunPoints = .deleteOriginal
+
+theorem freehandErase_one_run_updates_in_place
+    (hasCascadingReferrers : Bool) (maxRunPoints : Nat)
+    (hcap : maxRunPoints ≤ maxPathPoints) :
+    decideFreehandErase .split true 1 hasCascadingReferrers maxRunPoints = .updateInPlace
+
+theorem freehandErase_multi_run_refs_rejects_atomic
+    (survivingRuns maxRunPoints : Nat) (hge : 2 ≤ survivingRuns) :
+    decideFreehandErase .split true survivingRuns true maxRunPoints = .rejected .hasReferences ∧
+      (decideFreehandErase .split true survivingRuns true maxRunPoints).commandCount = 0
+
+theorem freehandErase_multi_run_no_refs_splits
+    (survivingRuns maxRunPoints : Nat) (hge : 2 ≤ survivingRuns)
+    (hcap : maxRunPoints ≤ maxPathPoints) :
+    decideFreehandErase .split true survivingRuns false maxRunPoints =
+      .splitKeepOriginal (survivingRuns - 1)
+
+theorem freehandErase_split_run_slots
+    (survivingRuns maxRunPoints : Nat) (hge : 2 ≤ survivingRuns)
+    (hcap : maxRunPoints ≤ maxPathPoints) :
+    (decideFreehandErase .split true survivingRuns false maxRunPoints).runSlots =
+      .original :: (List.range (survivingRuns - 1)).map RunIdSlot.fresh ∧
+      (decideFreehandErase .split true survivingRuns false maxRunPoints).erasedCount = 1
+```
+
 ## 7. Vectors
 
 Each `lake exe vectors-<file>` prints one JSON document to stdout,
@@ -1226,6 +1479,8 @@ congruential generator in Lean; no clock, no IO randomness):
 | `undo.json` | `history` {limit, ops: [push e / begin / end / abort / undo / redo / clear]} -> per op {ran, undoSize, redoSize, batching}; `applyCommands` {store, commands} -> {store, undo} or error |
 | `merge.json` | `mergeValue` {base, ours, theirs} -> {value, conflict}; `mergeById` {base, ours, theirs} -> {records, conflicts: [[id, reason]]} |
 | `overlap.json` | `overlappingPairs` {boxes} -> {tree, visits}: `tree` is true exactly when the model takes `Branch.tree`, and `visits` is the ordered visit list. The sweep axis is not written, because the TypeScript interface does not expose it; it is checked through `visits`. The generator must include at least 20 axis-discriminating cases, where `sweep boxes .x` and `sweep boxes .y` give different visit sequences and the model takes the sweep branch: at least 5 where X wins strictly, at least 5 where Y wins strictly, and at least 5 ties (`alongX = alongY`, where X is chosen). The generator fails if it cannot produce them. |
+| `cad-enclosure.json` | `pageAccepts` {kind, type, isResource} -> bool; `computeShellSpec` {x0Nm..cornerRadiusNm, openFace} -> spec or null; `computePcbEnclosureDims` {boardMinXNm..cornerRadiusNm} -> dims or null |
+| `freehand.json` | `pageModeOf` {kind, mode} -> mode or null (>= 60 cases covering all 12 `PageKind` values across `null`, `"freehand"`, `"cad3d"`, `"flow"`, `"bpmn"`, `"all"`); `pageAccepts` {kind, type, isResource} -> bool (>= 60 cases covering all 12 `PageKind` values against `"draw.sketch"`, `"draw.freehand"`, `"cad.sketch"`, `"cad.extrude"`, `"design.token"`, `"node.generic"`); `strokePointRuns` {points: [{payload, break}]} -> [[payload]] (>= 24 cases: empty, single point, leading/trailing/consecutive breaks, no breaks, LCG-generated); `joinRuns` {runs: [[payload]]} -> [{payload, break}] (>= 24 cases: empty, single run, multi-run, runs containing empty sub-runs, LCG-generated); `phasePreservedDashOffset` {oldOffsetScaled, sStartScaled, cycleScaled, scale: 1024} -> scaledInt (>= 40 cases strictly inside the B10 single-call domain `|oldOffsetScaled| < 2^53`, `|sStartScaled| < 2^53`, `0 < cycleScaled ≤ 2^52`, `|oldOffsetScaled + sStartScaled| < 2^53`: zero, negative offsets/shifts, exact negative cycle multiples, dyadic fractions, and safe boundary cases near `2^53 - 1` and `2^52`); `decideSketchErase` {splitMode, changed, currentTotal, nextTotal, erased} -> {kind, commandCount, erased, rejected} (>= 24 realizable cases spanning misses, whole-stroke erases above `MAX_SKETCH_POINTS`, and split cuts across `<`, `=`, and `>` `max(MAX_SKETCH_POINTS, currentTotal)` with delta in `{-2, 0, +2}`); `decideFreehandErase` {splitMode, hit, survivingRuns, hasCascadingReferrers, maxRunPoints} -> {kind, commandCount, erased, createdCount, runSlots, rejected} where `erased` is `decision.erasedCount` and `runSlots` serializes `decision.runSlots` as `[]`, `["original"]`, or `["original", "fresh:0", ..., "fresh:<K-2>"]` (>= 28 realizable cases spanning misses, 0/1/2/3/4/5 surviving runs, cascading referrers vs disconnected, `maxRunPoints` at `<=` and `>` `MAX_PATH_POINTS`, and `has-references` precedence over `capacity`). Total >= 260 cases (each function >= 20). |
 
 Conformance tests (section 4 paths) read
 `formal/vectors/<file>.json` relative to `import.meta.url` with
@@ -1260,6 +1515,69 @@ implementation returns `out` for every case:
   sequence. The test does not re-implement the branch selector. A wrong axis
   choice fails on the axis-discriminating cases, and the crowded cases run
   the real tree branch.
+- Freehand (`packages/core/src/freehand/freehand.formal.test.ts`):
+  - `pageModeOf`: call real `pageModeOf({ kind, mode: mode ?? undefined })` and
+    assert `(result ?? null) === out.ok`.
+  - `pageAccepts`: assert `getElementTypeDefinition("draw.sketch")?.category !== "resource"`
+    and `getElementTypeDefinition("draw.freehand")?.category !== "resource"`
+    (verifying B9), then call real `pageAcceptsElementType(kind, type)` and
+    assert equality with `out.ok`.
+  - `strokePointRuns`: construct real `SketchPoint[]` (`{ x: p.payload, y: 0, ...(p.break ? { break: true } : {}) }`),
+    call real `strokePointRuns`, project each run's points to `p.x`, and assert
+    exact equality with `out.ok`.
+  - `joinRuns`: call real `joinSketchPointRuns` on clean runs and assert exact
+    `{ payload: p.x, break: p.break === true }` output equality with `out.ok`;
+    also re-run with dirty `break: true` flags on input points to verify
+    `stripBreak`, and for every non-empty-runs case assert `strokePointRuns`
+    round-trips back to the input runs.
+  - `phasePreservedDashOffset`: assert every vector satisfies the B10
+    single-call preconditions (`scale === 1024`, `|oldOffsetScaled| < 2^53`,
+    `|sStartScaled| < 2^53`, `0 < cycleScaled ≤ 2^52`,
+    `|oldOffsetScaled + sStartScaled| < 2^53`), call real
+    `phasePreservedDashOffset(oldOffsetScaled / scale, sStartScaled / scale, cycleScaled / scale)`,
+    multiply by `scale`, and assert exact equality via `Object.is(actual, out.ok)`
+    (ensuring `+0`, never `-0`), including boundary vectors near `2^53 - 1` and
+    `2^52`.
+  - `decideSketchErase`: for each case, build a real `draw.sketch` element in a
+    fresh `Editor` with exact total point count `currentTotal` (using an untouched
+    filler stroke plus a target stroke whose real geometric erase produces
+    `nextTotal` and `changed`) and call real `planEraseSegment(editor, segment, { mode: splitMode ? "partial" : "stroke", targetSketchId })`.
+    Assert `commands.length`, `erasedCount`, `rejected ?? null`, and (when
+    accepted) the resulting total point count equal the Lean output.
+  - `decideFreehandErase`: for each case, build a real standalone `draw.freehand`
+    element in a fresh `Editor` (plus an attached `edge.generic` when
+    `hasCascadingReferrers` is true) with distinguishable, strictly ordered
+    per-run geometry (e.g. monotonically increasing `x` intervals so every
+    surviving run has a distinct world-space bounding box and starting `x`,
+    identified by the real `splitRunByEraser` result in order `0 .. K - 1`).
+    Call real `planEraseSegment(editor, segment, { mode: splitMode ? "partial" : "stroke" })`
+    and assert:
+    (1) `commands.length === out.ok.commandCount`, `erasedCount === out.ok.erased`,
+    and `(rejected ?? null) === out.ok.rejected`;
+    (2) when `kind === "deleteOriginal"` (including 0-survivor splits and
+    stroke-mode erases), `commands` is a single `deleteElements` command whose
+    `ids` equals `[strokeId]` (explicitly targeting the original ID);
+    (3) when `kind === "updateInPlace"` (1 surviving run, including connected
+    strokes with cascading `edge.generic`), `out.ok.runSlots` is `["original"]`,
+    `updateSemantic` and `updateVisual` target `strokeId` with 0 `createElement`
+    commands, the updated fragment's world-space points/box match run `0` of
+    `splitRunByEraser` within floating-point coordinate tolerance (e.g. `1e-6`),
+    and applying the commands keeps `strokeId` and any attached `edge.generic`
+    intact;
+    (4) when `kind === "splitKeepOriginal"` (`K >= 2` disconnected surviving
+    runs), the ordered command fragments (`updateSemantic`/`updateVisual` on
+    slot `0`, followed by the `createdCount` `createElement` commands on slots
+    `1 .. K - 1`) have length equal to `out.ok.runSlots.length === K`, slot `0`
+    (`"original"`) carries `strokeId` and its reconstructed world-space
+    points/box match run `0` of `splitRunByEraser` within floating-point
+    coordinate tolerance (e.g. `1e-6`), and each slot `i >= 1` (`"fresh:<i-1>"`)
+    carries a distinct fresh ID (`!== strokeId` and pairwise distinct) whose
+    reconstructed world-space points/box match run `i` of `splitRunByEraser`
+    within floating-point coordinate tolerance (so swapping run payloads
+    between IDs fails conformance);
+    (5) when `kind === "rejected"` (`"has-references"` on connected `K >= 2`
+    runs or `"capacity"` on `maxRunPoints > MAX_PATH_POINTS`) or `"noop"`,
+    `commands.length === 0`, `erasedCount === 0`, and `out.ok.runSlots` is `[]`.
 
 These tests run in the ordinary `bun test` (and so in `mise run test`); they
 need only the committed JSON, not Lean.
@@ -1458,6 +1776,77 @@ reorderCommands), Overlap (sweep; tree), others one or two plans.
 Integration runs `mise run prove`, `bun run typecheck`, `bun run lint`,
 `mise run verify` and `mise run test-cli`, with at most two bun or cargo
 test processes at a time.
+
+### 10.1 Freehand module plan partition (`feat/freehand-mode`)
+
+All plans set `artifactRoots` to `["target", "tmp/cad3d", "formal/.lake"]`,
+list every edited file in `writePaths`, never edit the same Lean or config file
+in parallel (chained via `dependsOn`), and leave no `*.test.ts` under `target/`
+or `tmp/`.
+
+#### Open-statement scope conflict and required intake resolution (`FH-DESIGN-001`)
+
+There is a concrete contradiction inside the effective workflow input:
+
+- `workflowInput.acceptanceCriteria[0]` and the proof-integrity constraint state
+  "`formal/scripts/audit` reports 0 open statements" / "Zero open statements at
+  completion".
+- `workflowInput.targetScope` authorizes implementation and proofs **only** for
+  `Nodetto.Freehand` (and does not authorize editing `Nodetto.Nmesh` or
+  `Nodetto.Overlap`).
+- The pre-existing baseline in this repository contains three documented open
+  statements outside `Nodetto.Freehand` (Sections 6.3 and 6.8, `docs/formal.md`
+  lines 117-121): `Nmesh.decodeNmesh_encodeNmesh`,
+  `Overlap.treeSearch_visits_overlaps`, and
+  `Overlap.overlappingPairs_visits_overlaps`. Because `formal/scripts/audit.ts`
+  lines 269-275 accept documented `open` statements in full mode, `mise run prove`
+  exits 0 even while printing those three `open ...: ok` rows and while
+  `formal/scripts/audit --list` prints `open 3`.
+
+This scope conflict requires an explicit effective-input decision from the
+intake owner before final acceptance:
+
+- **Option A (Freehand-scoped zero-open amendment; matches `targetScope` and
+  current plan ownership)**: amend the zero-open acceptance criterion to scope it
+  to `Nodetto.Freehand` (`0` open statements in `Nodetto.Freehand`; the 3
+  pre-existing `Nmesh`/`Overlap` baseline open statements remain untouched and
+  explicitly reported).
+- **Option B (Workspace-wide zero-open amendment)**: keep the workspace-wide
+  `0 open` criterion and amend `workflowInput.targetScope` to explicitly
+  authorize dedicated proof plans for `Nmesh.decodeNmesh_encodeNmesh`,
+  `Overlap.treeSearch_visits_overlaps`, and
+  `Overlap.overlappingPairs_visits_overlaps` (chained ahead of integration).
+
+Do not weaken, remove, or hide the three baseline open statements, and do not
+edit `Nmesh` or `Overlap` proofs unless Option B is explicitly authorized.
+
+| Plan | Files | Depends on | Gate (all must exit 0) |
+| --- | --- | --- | --- |
+| `freehand-model` | `formal/Nodetto/Freehand/Model.lean`, `formal/Nodetto/Freehand/Vectors.lean`, `formal/Nodetto/Freehand.lean` (imports `Model`), `formal/lakefile.toml` (adds `vectors-freehand`) | - | `cd formal && mise exec -- lake build Nodetto.Freehand vectors-freehand` |
+| `freehand-vectors-audit` | `formal/scripts/audit.ts` (adds `Freehand: "freehand"` and `requiredCases.Freehand`), `formal/vectors/freehand.json` (generated by `lake exe vectors-freehand`) | `freehand-model` | `formal/scripts/audit --list` (prints all 24 `Freehand required` statements and 0 `Freehand open` statements), `formal/scripts/audit --module Freehand --vectors`, `bunx biome check formal/scripts/audit.ts` |
+| `freehand-proofs` | `formal/Nodetto/Freehand/Theorems.lean`, `formal/Nodetto/Freehand.lean` (adds `import Nodetto.Freehand.Theorems`) | `freehand-vectors-audit` | `cd formal && mise exec -- lake build Nodetto.Freehand`, `formal/scripts/audit --module Freehand --theorem <all 24 statements>` |
+| `freehand-conformance` | `packages/core/src/freehand/eraser.ts` (D8: extract `export function joinSketchPointRuns`), `packages/core/src/freehand/eraser.test.ts` (D8 regression test), `packages/core/src/freehand/freehand.formal.test.ts` | `freehand-vectors-audit` | `bun test packages/core/src/freehand/freehand.formal.test.ts packages/core/src/freehand/eraser.test.ts`, `bunx biome check packages/core/src/freehand/eraser.ts packages/core/src/freehand/eraser.test.ts packages/core/src/freehand/freehand.formal.test.ts` |
+| `freehand-docs` | `formal/Nodetto.lean` (adds `import Nodetto.Freehand`), `docs/formal.md` (adds all 24 `Nodetto.Freehand` theorems, full B9 and corrected B10 single-call + composite-shift bridging assumptions, D8 finding, and Freehand "What is not proved") | `freehand-proofs`, `freehand-conformance` | `mise run prove`, `formal/scripts/audit --list` with explicit open-count check (below), and `bun test packages/core/src/freehand/freehand.formal.test.ts` |
+
+Explicit open-statement audit gate for `freehand-docs` and integration (in
+addition to `mise run prove` exit 0, signature checking, allowed-axiom checking
+for `propext`/`Classical.choice`/`Quot.sound` only, and vector freshness):
+
+- Under **Option A** (Freehand-scoped amendment): verify `formal/scripts/audit --list`
+  exits 0 with exactly 24 `Freehand required` rows, 0 `Freehand open` rows, and
+  workspace totals `required 99, open 3` whose only open rows are the three
+  pre-existing baseline statements (`Nmesh.decodeNmesh_encodeNmesh`,
+  `Overlap.treeSearch_visits_overlaps`, `Overlap.overlappingPairs_visits_overlaps`);
+  verify `mise run prove` exits 0 with `statements Freehand: ok` and zero
+  `open Freehand.` lines.
+- Under **Option B** (workspace-wide zero-open, after intake amendment adds
+  `Nmesh`/`Overlap` proof plans): verify `formal/scripts/audit --list` exits 0
+  with `open 0` workspace-wide and `mise run prove` exits 0 with zero `open `
+  lines across all modules.
+
+Integration after `freehand-docs` runs `mise run prove`, `formal/scripts/audit --list`
+(with the agreed open-count check above), `bun run typecheck`, `bun run lint`,
+`mise run verify`, and `mise run test-cli`.
 
 ## 11. Future modules (second delivery, not implemented now)
 
