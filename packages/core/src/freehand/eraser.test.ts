@@ -76,6 +76,28 @@ describe("splitRunByEraser uniform ink", () => {
     expect(result.runs[1]?.points[0]?.x).toBeCloseTo(12 + Math.sqrt(8));
   });
 
+  test("respects flush butt ends on an open straight stroke", () => {
+    const probe = { x: -2, y: 0 };
+    const butt = splitRunByEraser(line, false, probe, probe, 1, {
+      strokeWidth: 4,
+      strokeCap: "butt",
+    });
+    expect(butt.hit).toBe(false);
+    expect(butt.runs[0]?.points).toEqual(line);
+    expect(
+      splitRunByEraser(line, false, probe, probe, 1, {
+        strokeWidth: 4,
+        strokeCap: "round",
+      }).hit,
+    ).toBe(true);
+    expect(
+      splitRunByEraser(line, false, { x: 0, y: 0 }, { x: 0, y: 0 }, 1, {
+        strokeWidth: 4,
+        strokeCap: "butt",
+      }).hit,
+    ).toBe(true);
+  });
+
   test("leaves a distant curved stroke untouched", () => {
     const curve = [
       { x: 0, y: 0, controlOut: { x: 2, y: 5 } },
@@ -91,6 +113,33 @@ describe("splitRunByEraser uniform ink", () => {
     );
     expect(result.hit).toBe(false);
     expect(result.runs[0]?.points).toEqual(curve);
+  });
+
+  test("treats an open unpressured butt-capped point as empty", () => {
+    const point = [{ x: 0, y: 0 }];
+    const probe = { x: 0, y: 0 };
+    const result = splitRunByEraser(point, false, probe, probe, 1, {
+      strokeWidth: 4,
+      strokeCap: "butt",
+    });
+    expect(result.hit).toBe(false);
+    expect(result.runs[0]?.points).toEqual(point);
+    expect(
+      splitRunByEraser(point, false, probe, probe, 1, {
+        strokeWidth: 4,
+        strokeCap: "round",
+      }).hit,
+    ).toBe(true);
+  });
+
+  test("tests a one-point square cap including its corners and swept erasers", () => {
+    const point = [{ x: 0, y: 0 }];
+    const square = { strokeWidth: 4, strokeCap: "square" as const };
+    const probe = (from: { x: number; y: number }, to = from) =>
+      splitRunByEraser(point, false, from, to, 0.1, square).hit;
+    expect(probe({ x: 1.95, y: 1.95 })).toBe(true);
+    expect(probe({ x: 2.2, y: 2.2 })).toBe(false);
+    expect(probe({ x: -3, y: 1.95 }, { x: 3, y: 1.95 })).toBe(true);
   });
 
   test("removes a one-point stroke only when reached", () => {

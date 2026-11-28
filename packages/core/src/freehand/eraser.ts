@@ -132,6 +132,72 @@ function capsuleInterval(
   return lo <= hi ? [lo, hi] : null;
 }
 
+/** Distance test between a swept circular eraser and an axis-aligned square. */
+function hitsPointSquare(
+  center: Vec,
+  halfWidth: number,
+  from: Vec,
+  to: Vec,
+  radius: number,
+): boolean {
+  const left = center.x - halfWidth;
+  const right = center.x + halfWidth;
+  const top = center.y - halfWidth;
+  const bottom = center.y + halfWidth;
+  const inside = (point: Vec): boolean =>
+    point.x >= left && point.x <= right && point.y >= top && point.y <= bottom;
+  if (inside(from) || inside(to)) return true;
+  const corners: readonly Vec[] = [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+  ];
+  return corners.some((corner, index) => {
+    const next = corners[(index + 1) % corners.length];
+    return (
+      next !== undefined &&
+      capsuleInterval(corner, next, from, to, radius) !== null
+    );
+  });
+}
+
+/** Test the swept eraser against the flush-ended rectangle of a straight stroke. */
+function hitsButtStrip(
+  a: Vec,
+  b: Vec,
+  halfWidth: number,
+  from: Vec,
+  to: Vec,
+  radius: number,
+): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return false;
+  const local = (point: Vec): Vec => ({
+    x: ((point.x - a.x) * dx + (point.y - a.y) * dy) / length,
+    y: (-(point.x - a.x) * dy + (point.y - a.y) * dx) / length,
+  });
+  const f = local(from);
+  const t = local(to);
+  const inside = (p: Vec): boolean =>
+    p.x >= 0 && p.x <= length && Math.abs(p.y) <= halfWidth;
+  if (inside(f) || inside(t)) return true;
+  const corners: readonly Vec[] = [
+    { x: 0, y: -halfWidth },
+    { x: length, y: -halfWidth },
+    { x: length, y: halfWidth },
+    { x: 0, y: halfWidth },
+  ];
+  return corners.some((corner, index) => {
+    const next = corners[(index + 1) % corners.length];
+    return (
+      next !== undefined && capsuleInterval(corner, next, f, t, radius) !== null
+    );
+  });
+}
+
 /** Split a solid, uniform open stroke in rendered coordinates. */
 export function splitRunByEraser(
   run: readonly FreehandPoint[],
@@ -139,14 +205,23 @@ export function splitRunByEraser(
   from: Vec,
   to: Vec,
   radius: number,
-  style: { readonly strokeWidth?: number } = {},
+  style: {
+    readonly strokeWidth?: number;
+    readonly strokeCap?: "round" | "butt" | "square";
+  } = {},
 ): { readonly hit: boolean; readonly runs: readonly EraserRun[] } {
   const points = flattenStrokeWithPressure(run, closed);
   const inkRadius = (style.strokeWidth ?? 2) / 2;
   const first = points[0];
   if (!first) return { hit: false, runs: [] };
   if (points.length === 1) {
-    const hit = distanceToSegment(first, from, to) <= radius + inkRadius;
+    const uniformOpen = first.pressure === undefined && !closed;
+    const hit =
+      uniformOpen && style.strokeCap === "butt"
+        ? false
+        : uniformOpen && style.strokeCap === "square"
+          ? hitsPointSquare(first, inkRadius, from, to, radius)
+          : distanceToSegment(first, from, to) <= radius + inkRadius;
     return { hit, runs: hit ? [] : [{ points: run, sStart: 0 }] };
   }
   let hit = false;
@@ -174,7 +249,17 @@ export function splitRunByEraser(
     const b = points[i + 1];
     if (!a || !b) continue;
     const length = Math.hypot(b.x - a.x, b.y - a.y);
-    const interval = capsuleInterval(a, b, from, to, radius + inkRadius);
+    let interval = capsuleInterval(a, b, from, to, radius + inkRadius);
+    if (
+      interval &&
+      !closed &&
+      points.length === 2 &&
+      style.strokeCap === "butt" &&
+      a.pressure === undefined &&
+      b.pressure === undefined &&
+      !hitsButtStrip(a, b, inkRadius, from, to, radius)
+    )
+      interval = null;
     if (!interval) {
       if (!current.length) {
         current = [a];
