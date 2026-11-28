@@ -1,6 +1,6 @@
 # freehand-09-core-gesture-collab — FreehandGesture Upgrade, Collaboration-Safe Staged FreehandEraserGesture, Core Re-Exports, and Collab Yjs Convergence
 
-- Wave: 2 (session 986 final 4 plans) | `dependsOn`: `freehand-05c-eraser-planner` (accepted prerequisite `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, `FH-D07`, `FH-D08`, `FH-D09`) + Step 2/3 accepted clarification `FH-S986-ERASER-CANCEL-COLLAB`
+- Wave: 1 (session 987 final 3 plans; parallel with `freehand-14-cli-parity-docs`) | `dependsOn`: none (accepted prerequisites `freehand-05c-eraser-planner` landed at `58e0a23` and `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, `FH-D07`, `FH-D08`, `FH-D09`) + Step 2/3 accepted clarification `FH-S986-ERASER-CANCEL-COLLAB`
 - Owned source/tests: `packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`, `packages/core/src/freehand-gesture.test.ts`, `packages/collab/src/diff.test.ts`
 - Plan file: `impl-plans/active/freehand-09-core-gesture-collab.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -10,7 +10,7 @@ Upgrade `FreehandGesture` with optional brush/sketch options and brush-aware opa
 
 Non-goals:
 - Do NOT modify `packages/collab/src/diff.ts`, `packages/collab/src/binding.ts`, `packages/collab/src/ydoc.ts`, `packages/core/src/history.ts`, `packages/core/src/commands.ts`, or any Yjs sync protocol/server code.
-- Do NOT modify `packages/core/src/freehand/eraser.ts` (owned by `freehand-05c-eraser-planner`) or `design-docs/specs/design-freehand.md`.
+- Do NOT modify `packages/core/src/freehand/eraser.ts` (completed in `freehand-05c-eraser-planner` at `58e0a23`) or `design-docs/specs/design-freehand.md`.
 - Do NOT break legacy 2-argument `new FreehandGesture(editor, changed)` callers or existing `freehand-gesture.test.ts` / `diff.test.ts` assertions.
 
 ## Changes
@@ -117,4 +117,4 @@ Non-goals:
 
 ## Progress
 
-Pending (session 986). Before editing, record fresh-read `git hash-object` for each owned file; after editing, record post-edit hashes, verification command, exit status, and pass/fail counts.
+Pending (session 987). Before editing, record fresh-read `git hash-object` for each owned file; after editing, record post-edit hashes, verification command, exit status, and pass/fail counts.
