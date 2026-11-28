@@ -1,6 +1,6 @@
 # freehand-09-core-gesture-collab — FreehandGesture Upgrade, FreehandEraserGesture, Core Re-Exports, and Collab Yjs Convergence
 
-- Wave: 5 | `dependsOn`: `freehand-05-core-eraser`, `freehand-06-core-actions` | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, FH-D07, FH-D08)
+- Wave: 2 (continuation s984; prior Wave 5) | `dependsOn`: `freehand-05-core-eraser` (accepted dependency `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, FH-D07, FH-D08)
 - Owned source/tests: `packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`, `packages/core/src/freehand-gesture.test.ts`, `packages/collab/src/diff.test.ts`
 - Plan file: `impl-plans/active/freehand-09-core-gesture-collab.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -18,6 +18,8 @@ Non-goals: do not modify `packages/collab/src/diff.ts` or any Yjs sync protocol/
      - Else: create standalone `draw.freehand` with `semantic: { points, brush, smoothing, streamline }` and `visual.style` persisting `opacity` whenever `opacity !== defaultOpacityOf(brush)` (and omitting `stroke` when `color` is undefined so theme-ink applies, omitting `blendMode` when `"normal"`).
    - Export `FreehandEraserGesture(editor, changed, options)`:
      - Opens ONE `editor.beginBatch()` on `start`, applies incremental `planEraseSegment(...)` commands on `move` (skipping locked/hidden elements, surfacing any `"capacity"` or `"has-references"` notice via callback/result without throwing or corrupting the batch), commits with `editor.endBatch()` on `finish` (1-step undo), or rolls back cleanly with `editor.abortBatch()` on `cancel()`.
+     - **Self-apply guard (`FH-P5-03`)**: guard the `editor.subscribe` cancellation listener with an internal `applying` boolean around `FreehandEraserGesture`'s own `editor.apply(...)` calls during `move()` so incremental erase commits do NOT trigger `cancel()`/`abortBatch()` (unlike `FreehandGesture` at `packages/core/src/freehand-gesture.ts:16`, which only applies on `finish` after canceling).
+   - **Gesture-active Escape contract (`FH-P5-03`)**: expose `readonly active: boolean` on BOTH `FreehandGesture` and `FreehandEraserGesture` AND return `boolean` from `cancel(pointer?): boolean` (`true` iff an in-flight gesture was actually canceled) so Wave 4 `FreehandInput` can consume `Escape` ONLY in Tier 1 (when a gesture is genuinely in flight) without swallowing Tier 2 idle `Escape`.
 2. `packages/core/src/index.ts`:
    - Re-export `freehand/eraser.ts`, `freehand/actions.ts`, `FreehandEraserGesture`, and `FreehandGestureOptions`.
 3. `packages/core/src/freehand-gesture.test.ts`:
@@ -28,7 +30,8 @@ Non-goals: do not modify `packages/collab/src/diff.ts` or any Yjs sync protocol/
 ## Pitfalls
 
 - NEVER omit `opacity: 1` when `brush === "highlighter"` (`FH-D08`): omitting it makes the renderer fall back to `0.38`.
-- NEVER leave an open `editor.beginBatch()` if `FreehandEraserGesture` finishes with 0 hits or cancels mid-swipe.
+- NEVER copy `FreehandGesture`'s unguarded `editor.subscribe(() => this.cancel())` (`packages/core/src/freehand-gesture.ts:16`) into `FreehandEraserGesture` without an `applying` guard (`FH-P5-03`): doing so aborts the batch on the very first incremental `editor.apply()` in `move()`.
+- NEVER leave an open `editor.beginBatch()` if `FreehandEraserGesture` finishes with 0 hits or cancels mid-swipe, and ensure `active` / `cancel(): boolean` accurately report whether a gesture was in flight.
 - Do NOT touch `packages/collab/src/diff.ts` or `ydoc.ts`.
 
 ## Tests (input -> expected)

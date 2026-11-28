@@ -1,7 +1,7 @@
 # freehand-15a-ui-toolbar-pages — Universal Non-CAD Toolbar Freehand Entry, Preset Bar Mount, and New Freehand Page Action
 
-- Wave: 7 | `dependsOn`: `freehand-08-ui-workspaces`, `freehand-12-ui-views-toolbar` | Design: `design-docs/specs/design-freehand.md` (Sections 6.1 step 3, 6.3 steps 1 & 3, FH-D04)
-- Owned source/tests: `packages/ui-solid/src/Toolbar.tsx`, `packages/ui-solid/src/PageList.tsx`, `packages/ui-solid/src/freehand-toolbar.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx` (new)
+- Wave: 4 (continuation s984; prior Wave 7) | `dependsOn`: `freehand-12-ui-views-toolbar` (accepted dependency `freehand-08-ui-workspaces` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 1, 6.1 step 3, 6.3 steps 1 & 3, 9 Slice 6, FH-D04, FH-P01)
+- Owned source/tests: `packages/ui-solid/src/Toolbar.tsx`, `packages/ui-solid/src/PageList.tsx`, `packages/ui-solid/src/interaction-creation.test.ts`, `packages/ui-solid/src/freehand-toolbar.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx` (new)
 - Plan file: `impl-plans/active/freehand-15a-ui-toolbar-pages.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
 ## Intent & non-goals
@@ -18,17 +18,21 @@ Non-goals: do not edit `Canvas.tsx`, `FreehandInput.tsx`, `pointer.ts`, or `keyb
    - Also render a `"Freehand"` section inside the Actions menu from `FREEHAND_TOOL_MENU` whenever `shapeEntriesEnabled()`, and add a `"New freehand page"` action (disabled when `readOnly`) creating `{ kind: "freehand", name: "Freehand <N>" }`.
    - Mount `<FreehandToolbar>` when `shapeEntriesEnabled() && workspace().id !== "cad3d"` AND (`workspace().id === "freehand"` OR `isFreehandTool(props.tool)` OR `freehandUiState(props.editor).activeSketchId() !== null`).
 2. `packages/ui-solid/src/PageList.tsx` (imitate existing new-page menu/button actions):
-   - Add `"New freehand page"` action (disabled when `readOnly()`) creating `{ kind: "freehand", name: "Freehand <N>" }`.
+   - Add `"New freehand page"` action (disabled when `readOnly()`, creating `{ kind: "freehand", name: "Freehand <N>" }`). **Read-only DOM invariant (`FH-P5-04`)**: `packages/ui-solid/src/test-dom/page-list.dom.tsx:253` asserts `querySelector(".nodetto-page-list-add") === null` when `readOnly()` is true (`PageList.tsx:372-389` hides `.nodetto-page-list-add` inside `<Show when={!readOnly()}>`). Use a distinct class (e.g. `.nodetto-page-list-add-freehand`) if rendered with `disabled={readOnly()}`, or keep it inside `<Show when={!readOnly()}>` if sharing `.nodetto-page-list-add` styling — NEVER render `.nodetto-page-list-add` while `readOnly()` is true.
 3. `packages/ui-solid/src/freehand-toolbar.test.ts` & `packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx` (new; imitate `packages/ui-solid/src/cad-palette.test.ts:59-75` and `PageList.test.tsx`):
    - Spawn `test-dom/freehand-toolbar.dom.tsx` via `Bun.spawnSync` with `--conditions=browser --config=./test-dom/bunfig.toml --preload ./test-dom/setup.ts` (`FH-P02`).
    - Render `<Toolbar>` across ALL 15 non-`cad3d` workspaces with `tool = Tool.Select` and `activeSketchId = null`: open the `"Freehand"` trigger via keyboard (`Enter`/`ArrowDown`), activate `Pen` and `Freehand write`, and assert tool switches cleanly.
    - Verify `"Freehand"` trigger is absent on `cad3d`, items are disabled when `editor.readOnly === true`, `<FreehandToolbar>` appears when in `freehand` workspace or when an ink tool is active, and `"New freehand page"` creates a `kind: "freehand"` page in both `Toolbar` and `PageList`.
 
+4. `packages/ui-solid/src/interaction-creation.test.ts`:
+   - Add `Tool.FreehandMarker`, `Tool.FreehandHighlighter`, and `Tool.FreehandEraser` to the `gestures` set inside `"every tool is either a gesture or a creation"`, keeping `Tool.FreehandBox` classified as creation (`creationFor(Tool.FreehandBox)` returns `{ type: "draw.sketch" }`) and leaving the exhaustive assertion intact.
+
 ## Pitfalls
 
 - NEVER mutate `TOOL_MENUS` `"insert"` (`FH-P01`): both `Toolbar.test.ts` and `bpmn-palette.test.ts` assert exact `toEqual` on `TOOL_MENUS`, and `DIAGRAM_TOOLS` derives from it. Use dedicated `FREEHAND_TOOL_MENU` matching `BPMN_TOOL_MENU`.
 - Do NOT gate the `"Freehand"` toolbar trigger on `comprehensive()` or `workspace().design` (`FH-D04`: PCB, BPMN, ERD, Breadboard, UML, Sequence, State, Flowchart, etc. MUST show it directly from `Tool.Select`).
-- Run `Toolbar.test.ts` and `bpmn-palette.test.ts` (both read-only) in verification to prove zero regression.
+- NEVER render an element with class `.nodetto-page-list-add` when `readOnly()` is true (`packages/ui-solid/src/test-dom/page-list.dom.tsx:253` asserts it is absent; `FH-P5-04`).
+- Run `Toolbar.test.ts`, `bpmn-palette.test.ts`, and `PageList.test.tsx` (all read-only) in verification to prove zero regression.
 
 ## Tests (input -> expected)
 
@@ -36,15 +40,16 @@ Non-goals: do not edit `Canvas.tsx`, `FreehandInput.tsx`, `pointer.ts`, or `keyb
   - All 15 non-`cad3d` workspaces from `Tool.Select` -> keyboard opens `"Freehand"` menu and selects `Tool.Freehand` and `Tool.FreehandBox`.
   - `cad3d` workspace -> no `"Freehand"` trigger rendered; `readOnly: true` -> menu items disabled.
   - `"New freehand page"` in `Toolbar` and `PageList` -> adds page with `kind: "freehand"`.
-- `Toolbar.test.ts` & `bpmn-palette.test.ts`: existing `TOOL_MENUS` assertions continue passing unedited.
+- `Toolbar.test.ts`, `bpmn-palette.test.ts`, & `PageList.test.tsx`: existing `TOOL_MENUS` and `PageList` read-only assertions continue passing unedited.
+- `interaction-creation.test.ts`: unchanged exhaustive `"every tool is either a gesture or a creation"` assertion passes with `Tool.FreehandMarker`, `Tool.FreehandHighlighter`, and `Tool.FreehandEraser` in `gestures` and `Tool.FreehandBox` as creation.
 
 ## Acceptance criteria
 
-- Dedicated `FREEHAND_TOOL_MENU` drives the universal non-`cad3d` Toolbar keyboard entry and Actions section while `TOOL_MENUS` stays unchanged; `<FreehandToolbar>` mounts contextually; `"New freehand page"` works; `freehand-toolbar.test.ts`, `Toolbar.test.ts`, `bpmn-palette.test.ts`, and Biome pass.
+- Dedicated `FREEHAND_TOOL_MENU` drives the universal non-`cad3d` Toolbar keyboard entry and Actions section while `TOOL_MENUS` stays unchanged; `<FreehandToolbar>` mounts contextually; `"New freehand page"` works without violating the `PageList` read-only `.nodetto-page-list-add` invariant; `interaction-creation.test.ts` accounts for `Tool.FreehandMarker`, `Tool.FreehandHighlighter`, and `Tool.FreehandEraser` in `gestures` while keeping `Tool.FreehandBox` as creation; `freehand-toolbar.test.ts`, `Toolbar.test.ts`, `bpmn-palette.test.ts`, `PageList.test.tsx`, `interaction-creation.test.ts`, and Biome pass.
 
 ## Verification
 
-- `bunx biome check packages/ui-solid/src/Toolbar.tsx packages/ui-solid/src/PageList.tsx packages/ui-solid/src/freehand-toolbar.test.ts packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx && bun test packages/ui-solid/src/freehand-toolbar.test.ts packages/ui-solid/src/Toolbar.test.ts packages/ui-solid/src/bpmn-palette.test.ts`
+- `bunx biome check packages/ui-solid/src/Toolbar.tsx packages/ui-solid/src/PageList.tsx packages/ui-solid/src/freehand-toolbar.test.ts packages/ui-solid/src/test-dom/freehand-toolbar.dom.tsx packages/ui-solid/src/interaction-creation.test.ts && bun test packages/ui-solid/src/freehand-toolbar.test.ts packages/ui-solid/src/Toolbar.test.ts packages/ui-solid/src/bpmn-palette.test.ts packages/ui-solid/src/PageList.test.tsx packages/ui-solid/src/interaction-creation.test.ts`
 
 ## Progress
 

@@ -1,6 +1,6 @@
 # freehand-13-ui-inspector — Inspector SketchSection, StrokeSection Brush/Pack Controls, and Inspector Dispatch
 
-- Wave: 7 | `dependsOn`: `freehand-09-core-gesture-collab`, `freehand-12-ui-views-toolbar` | Design: `design-docs/specs/design-freehand.md` (Section 6.5, FH-D06, FH-D07)
+- Wave: 4 (continuation s984; prior Wave 7) | `dependsOn`: `freehand-09-core-gesture-collab`, `freehand-12-ui-views-toolbar` | Design: `design-docs/specs/design-freehand.md` (Section 6.5, FH-D06, FH-D07)
 - Owned source/tests: `packages/ui-solid/src/inspector/SketchSection.tsx` (new), `packages/ui-solid/src/inspector/StrokeSection.tsx`, `packages/ui-solid/src/Inspector.tsx`, `packages/ui-solid/src/inspector/sketch-section.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-inspector.dom.tsx` (new)
 - Plan file: `impl-plans/active/freehand-13-ui-inspector.md` | `artifactRoots`: `target`, `tmp/cad3d`
 

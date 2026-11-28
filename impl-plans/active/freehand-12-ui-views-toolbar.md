@@ -1,6 +1,6 @@
 # freehand-12-ui-views-toolbar — Freehand UI State, Preset Bar, SketchView, and Canvas-Mode FreehandView
 
-- Wave: 6 | `dependsOn`: `freehand-08-ui-workspaces`, `freehand-09-core-gesture-collab` | Design: `design-docs/specs/design-freehand.md` (Sections 6.3 steps 2-3, 6.4 steps 1-3, FH-D05, FH-D08)
+- Wave: 3 (continuation s984; prior Wave 6) | `dependsOn`: `freehand-09-core-gesture-collab` (accepted dependency `freehand-08-ui-workspaces` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 6.3 steps 2-3, 6.4 steps 1-3, FH-D05, FH-D08)
 - Owned source/tests: `packages/ui-solid/src/freehand-state.ts` (new), `packages/ui-solid/src/FreehandToolbar.tsx` (new), `packages/ui-solid/src/FreehandToolbar.css` (new), `packages/ui-solid/src/shapes/SketchView.tsx` (new), `packages/ui-solid/src/shapes/FreehandView.tsx`, `packages/ui-solid/src/shapes/ShapeView.tsx`, `packages/ui-solid/src/shapes/freehand-sketch-view.test.ts` (new), `packages/ui-solid/src/test-dom/freehand-views.dom.tsx` (new), `apps/desktop/src/styles/theme-tokens.test.ts`
 - Plan file: `impl-plans/active/freehand-12-ui-views-toolbar.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
@@ -16,18 +16,19 @@ Non-goals: do not edit `apps/desktop/src/styles/canvas.css` (preserve `.nodetto-
 2. `packages/ui-solid/src/FreehandToolbar.tsx` & `FreehandToolbar.css` (new):
    - Contextual preset bar with keyboard-reachable `<button>`, `<input>`, `<select>` (`aria-label`, `aria-pressed`): quick tools (Select `V`, Pen `P`, Marker `M`, Highlighter `K`, Eraser `E`, Freehand write `S`); color swatches (`FREEHAND_SWATCHES` incl. `"Theme ink"`), width, smoothing, highlighter opacity + blendMode (`Normal`, `Multiply`, `Screen`), eraser mode (`Whole stroke` / `Split`) + radius, and `"Editing Freehand write"` + `"Done (Esc)"` pill when `activeSketchId()` is non-null.
    - `FreehandToolbar.css`: ONLY existing `--nodetto-*` / `--app-*` CSS custom properties — ZERO raw hex/rgb/hsl color literals! Add `FreehandToolbar.css` to `UI_SOLID_CHROME_FILES` in `apps/desktop/src/styles/theme-tokens.test.ts`.
-3. `packages/ui-solid/src/shapes/FreehandView.tsx` (`FH-D05`):
+3. `packages/ui-solid/src/shapes/FreehandView.tsx` (`FH-D05`, `FH-P5-01`):
    - Accept optional `canvasMode?: "light" | "dark"`.
    - **Legacy (`semantic.brush === undefined`)**: 100% unchanged (`#1d2a2e` fallback, existing pressure/path branches regardless of `canvasMode`).
-   - **Upgraded (`semantic.brush !== undefined`)**: when `visual.style?.stroke` and `strokeGradient` are absent, resolve `canvasMode === "dark" ? "var(--nodetto-canvas-crop-line, #f8fafc)" : "var(--nodetto-ink, #1d2a2e)"` (explicit color always wins); default `highlighter` opacity to `0.38` when omitted while honoring explicit `0` and `1`.
-4. `packages/ui-solid/src/shapes/SketchView.tsx` (new) & `packages/ui-solid/src/shapes/ShapeView.tsx`:
-   - `ShapeView.tsx`: accept optional `canvasMode?: "light" | "dark"`, pass to `FreehandView`, and dispatch `element.type === "draw.sketch"` to `<SketchView>`.
-   - `SketchView.tsx`: render container rect/border (`var(--nodetto-canvas-ruler-surface, #fffdf8)`, `var(--nodetto-canvas-ruler-line, #d8d2c3)`), `<clipPath>`, O(1) 24x24 `<pattern>` pad tile (`sketchPadPatternSpec`), optional header label (`var(--nodetto-canvas-ruler-text, #596366)`), clipped strokes (default ink via `canvasMode` crop-line/ink rule), and `.nodetto-sketch-editing` ring when `activeSketchId() === element.id`. Explicit `fill`/`stroke`/`stroke.color` always override defaults.
+   - **Upgraded (`semantic.brush !== undefined`)**: when `visual.style?.stroke` and `strokeGradient` are absent, resolve `canvasMode === "dark" ? "var(--nodetto-canvas-crop-line, #f8fafc)" : "var(--nodetto-ink, #1d2a2e)"` (explicit color always wins); because `ShapeView.tsx:151` already applies `visual.style?.opacity` via `layerAppearanceStyle` (`packages/ui-solid/src/shapes/visual.ts:188-196`), apply the `0.38` highlighter opacity fallback ONLY when `semantic.brush === "highlighter" && props.element.visual.style?.opacity === undefined` (NEVER re-apply explicit `visual.style.opacity` on the inner SVG/path, which would square e.g. `0.5 -> 0.25`).
+4. `packages/ui-solid/src/shapes/SketchView.tsx` (new) & `packages/ui-solid/src/shapes/ShapeView.tsx` (`FH-P5-01`):
+   - `ShapeView.tsx`: add optional `readonly canvasMode?: "light" | "dark"` and `readonly activeSketchId?: Accessor<ElementId | null>` (mirroring `pcbHidden` at `packages/ui-solid/src/shapes/ShapeView.tsx:60`) to `ShapeViewProps`; forward `canvasMode` to `<FreehandView>` and dispatch `element.type === "draw.sketch"` to `<SketchView element={props.element} box={props.box} canvasMode={props.canvasMode} editing={props.activeSketchId?.() === props.element.id} />`.
+   - `SketchView.tsx`: accept `{ element, box, canvasMode?, editing? }`, render container rect/border (`var(--nodetto-canvas-ruler-surface, #fffdf8)`, `var(--nodetto-canvas-ruler-line, #d8d2c3)`), `<clipPath>`, O(1) 24x24 `<pattern>` pad tile (`sketchPadPatternSpec`), optional header label (`var(--nodetto-canvas-ruler-text, #596366)`), clipped strokes (default ink via `canvasMode` crop-line/ink rule; per-stroke `stroke.opacity` / highlighter `0.38` fallback only — NEVER re-apply container `visual.style?.opacity` already applied on `ShapeView.tsx:151`), and `.nodetto-sketch-editing` ring when `props.editing` is true. Explicit `fill`/`stroke`/`stroke.color` always override defaults.
 
 ## Pitfalls
 
 - NEVER use raw color literals in `FreehandToolbar.css` (`theme-tokens.test.ts` fails on raw colors).
 - NEVER use `var(--nodetto-ink)` for dark-canvas theme ink inside `.nodetto-shape-layer` (which pins `--nodetto-ink: #1d2a2e`!); use `var(--nodetto-canvas-crop-line, #f8fafc)` when `canvasMode === "dark"` (`FH-D05`).
+- NEVER double-apply `visual.style?.opacity` inside `FreehandView` or `SketchView` (`ShapeView.tsx:151` already applies `layerAppearanceStyle(props.element.visual)` on the outer `.nodetto-shape` wrapper), and NEVER read a global editor singleton inside `SketchView` — consume `editing={props.activeSketchId?.() === props.element.id}` via `ShapeViewProps.activeSketchId` (`FH-P5-01`).
 - Keep `FreehandView` legacy (`semantic.brush === undefined`) 100% untouched.
 - **SolidJS DOM test harness (`FH-P02`)**: root `bunfig.toml` preloads `solid-js/h` SSR mode; place interactive DOM renders in `packages/ui-solid/src/test-dom/freehand-views.dom.tsx` and spawn it from `packages/ui-solid/src/shapes/freehand-sketch-view.test.ts` via `Bun.spawnSync` with `--conditions=browser --config=./test-dom/bunfig.toml --preload ./test-dom/setup.ts` (imitate `packages/ui-solid/src/cad-palette.test.ts:59-75` and `PageList.test.tsx`). Never edit `test-dom/setup.ts` or `bunfig.toml`.
 
@@ -44,7 +45,7 @@ Non-goals: do not edit `apps/desktop/src/styles/canvas.css` (preserve `.nodetto-
 
 ## Verification
 
-- `bunx biome check packages/ui-solid/src/freehand-state.ts packages/ui-solid/src/FreehandToolbar.tsx packages/ui-solid/src/shapes/SketchView.tsx packages/ui-solid/src/shapes/FreehandView.tsx packages/ui-solid/src/shapes/ShapeView.tsx packages/ui-solid/src/shapes/freehand-sketch-view.test.ts packages/ui-solid/src/test-dom/freehand-views.dom.tsx apps/desktop/src/styles/theme-tokens.test.ts && bun test packages/ui-solid/src/shapes/freehand-sketch-view.test.ts apps/desktop/src/styles/theme-tokens.test.ts`
+- `bunx biome check packages/ui-solid/src/freehand-state.ts packages/ui-solid/src/FreehandToolbar.tsx packages/ui-solid/src/FreehandToolbar.css packages/ui-solid/src/shapes/SketchView.tsx packages/ui-solid/src/shapes/FreehandView.tsx packages/ui-solid/src/shapes/ShapeView.tsx packages/ui-solid/src/shapes/freehand-sketch-view.test.ts packages/ui-solid/src/test-dom/freehand-views.dom.tsx apps/desktop/src/styles/theme-tokens.test.ts && bun test packages/ui-solid/src/shapes/freehand-sketch-view.test.ts apps/desktop/src/styles/theme-tokens.test.ts`
 
 ## Progress
 

@@ -1,6 +1,6 @@
 # freehand-14-cli-parity-docs — Native CLI Parity Test and Freehand User Documentation
 
-- Wave: 6 | `dependsOn`: `freehand-02-io-jsonl`, `freehand-11-cli-commands` | Design: `design-docs/specs/design-freehand.md` (Sections 7 step 3, 8, 9 Slice 8)
+- Wave: 3 (continuation s984; prior Wave 6) | `dependsOn`: `freehand-09-core-gesture-collab` (waits until `packages/core/src` is frozen before `apps/cli/native/build.rs` bundles it; accepted dependencies `freehand-02-io-jsonl` and `freehand-11-cli-commands` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 7 step 3, 8, 9 Slice 8)
 - Owned source/tests: `apps/cli/src/native-parity/freehand.test.ts` (new), `docs/freehand.md` (new), `README.md`
 - Plan file: `impl-plans/active/freehand-14-cli-parity-docs.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
