@@ -1,56 +1,120 @@
-# freehand-09-core-gesture-collab — FreehandGesture Upgrade, FreehandEraserGesture, Core Re-Exports, and Collab Yjs Convergence
+# freehand-09-core-gesture-collab — FreehandGesture Upgrade, Collaboration-Safe Staged FreehandEraserGesture, Core Re-Exports, and Collab Yjs Convergence
 
-- Wave: 2 (amended s985 round 1) | `dependsOn`: `freehand-05c-eraser-planner` (accepted dependency `freehand-06-core-actions` landed at `7b486d5`; `freehand-05a`/`05b` promoted to `acceptedDependencies`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, FH-D07, FH-D08)
+- Wave: 2 (session 986 final 4 plans) | `dependsOn`: `freehand-05c-eraser-planner` (accepted prerequisite `freehand-06-core-actions` landed at `7b486d5`) | Design: `design-docs/specs/design-freehand.md` (Sections 4.5, 5.4 step 8, 5.5 step 1, `FH-D07`, `FH-D08`, `FH-D09`) + Step 2/3 accepted clarification `FH-S986-ERASER-CANCEL-COLLAB`
 - Owned source/tests: `packages/core/src/freehand-gesture.ts`, `packages/core/src/index.ts`, `packages/core/src/freehand-gesture.test.ts`, `packages/collab/src/diff.test.ts`
 - Plan file: `impl-plans/active/freehand-09-core-gesture-collab.md` | `artifactRoots`: `target`, `tmp/cad3d`
 
 ## Intent & non-goals
 
-Upgrade `FreehandGesture` with optional brush/sketch options and brush-aware opacity persistence (`FH-D08`), add `FreehandEraserGesture` with single-batch undo/cancel rollback, export eraser/action/gesture APIs from `packages/core/src/index.ts`, and verify two-client Yjs convergence (ordinary appends, competing same-stroke partial cuts, boundary capacity appends + save/reload) in `packages/collab/src/diff.test.ts` (`FH-D07`).
-Non-goals: do not modify `packages/collab/src/diff.ts` or any Yjs sync protocol/server code; do not break legacy `new FreehandGesture(editor, changed)` callers.
+Upgrade `FreehandGesture` with optional brush/sketch options and brush-aware opacity persistence (`FH-D08`), implement a collaboration-safe staged `FreehandEraserGesture` (`FH-S986-ERASER-CANCEL-COLLAB`) that stages incremental `planEraseSegment` edits on a private staging `Editor` for live feedback, publishes the accepted swipe as ONE undoable `editor.apply(commands)` call at `finish`, and discards staged work on `cancel()` or any external document/camera invalidation without touching the live `Editor`, `History`, or `CollabBinding`. Re-export eraser/action/gesture APIs from `packages/core/src/index.ts`, and verify two-client Yjs convergence (including Escape after an independent peer append and automatic cancellation on remote delivery) in `packages/collab/src/diff.test.ts` (`FH-D07`, `FH-S986-ERASER-CANCEL-COLLAB`).
+
+Non-goals:
+- Do NOT modify `packages/collab/src/diff.ts`, `packages/collab/src/binding.ts`, `packages/collab/src/ydoc.ts`, `packages/core/src/history.ts`, `packages/core/src/commands.ts`, or any Yjs sync protocol/server code.
+- Do NOT modify `packages/core/src/freehand/eraser.ts` (owned by `freehand-05c-eraser-planner`) or `design-docs/specs/design-freehand.md`.
+- Do NOT break legacy 2-argument `new FreehandGesture(editor, changed)` callers or existing `freehand-gesture.test.ts` / `diff.test.ts` assertions.
 
 ## Changes
 
-1. `packages/core/src/freehand-gesture.ts` (imitate existing `FreehandGesture`):
-   - Export `FreehandGestureOptions` (`{ brush, color?, width, opacity, blendMode?, smoothing, streamline, targetSketchId? }`) and keep `new FreehandGesture(editor, changed)` 100% backwards compatible when the optional 3rd `options` callback is omitted.
-   - On `finish`: run `processFreehandInput` on raw points.
-     - If `targetSketchId` resolves to an unlocked `draw.sketch` on the current page: map points via `sketchPageToLocal`, assign globally unique `id = newElementId()`, persist `opacity` whenever `opacity !== defaultOpacityOf(brush)` (`0.38` for `highlighter`, `1` for `pen`/`marker` — so explicit `0` and `1` on highlighter always survive commit & reload, `FH-D08`), and call `appendSketchStroke(editor, targetSketchId, stroke)` keeping `targetSketchId` selected.
-     - Else: create standalone `draw.freehand` with `semantic: { points, brush, smoothing, streamline }` and `visual.style` persisting `opacity` whenever `opacity !== defaultOpacityOf(brush)` (and omitting `stroke` when `color` is undefined so theme-ink applies, omitting `blendMode` when `"normal"`).
-   - Export `FreehandEraserGesture(editor, changed, options)`:
-     - Opens ONE `editor.beginBatch()` on `start`, applies incremental `planEraseSegment(...)` commands on `move` (skipping locked/hidden elements, surfacing any `"capacity"` or `"has-references"` notice via callback/result without throwing or corrupting the batch), commits with `editor.endBatch()` on `finish` (1-step undo), or rolls back cleanly with `editor.abortBatch()` on `cancel()`.
-     - **Self-apply guard (`FH-P5-03`)**: guard the `editor.subscribe` cancellation listener with an internal `applying` boolean around `FreehandEraserGesture`'s own `editor.apply(...)` calls during `move()` so incremental erase commits do NOT trigger `cancel()`/`abortBatch()` (unlike `FreehandGesture` at `packages/core/src/freehand-gesture.ts:16`, which only applies on `finish` after canceling).
-   - **Gesture-active Escape contract (`FH-P5-03`)**: expose `readonly active: boolean` on BOTH `FreehandGesture` and `FreehandEraserGesture` AND return `boolean` from `cancel(pointer?): boolean` (`true` iff an in-flight gesture was actually canceled) so Wave 4 `FreehandInput` can consume `Escape` ONLY in Tier 1 (when a gesture is genuinely in flight) without swallowing Tier 2 idle `Escape`.
+1. `packages/core/src/freehand-gesture.ts` (imitate existing `FreehandGesture` and private staging `Editor` construction in `packages/core/src/editor.ts:176-181`):
+   - Export `FreehandGestureOptions`:
+     ```ts
+     export interface FreehandGestureOptions {
+       readonly brush: FreehandBrush;
+       readonly color?: string;
+       readonly width: number;
+       readonly opacity: number;
+       readonly blendMode?: BlendMode;
+       readonly smoothing: number;
+       readonly streamline: number;
+       readonly targetSketchId?: ElementId;
+     }
+     ```
+   - Upgrade `FreehandGesture(editor, changed, options?: () => FreehandGestureOptions)`:
+     - Keep 2-arg construction 100% backwards compatible when `options` is omitted.
+     - Expose `get active(): boolean` (`this.pointer !== null`) and change `cancel(pointer?: number): boolean` to return `true` iff an in-flight stroke was actually canceled (`false` when idle or pointer mismatches).
+     - On `finish`: run `processFreehandInput` on raw points.
+       - If `targetSketchId` resolves to an unlocked `draw.sketch` on the current page: map points via `sketchPageToLocal`, assign globally unique `id = newElementId()`, persist `opacity` whenever `opacity !== defaultOpacityOf(brush)` (`0.38` for `highlighter`, `1` for `pen`/`marker` so explicit `0` and `1` on highlighter always survive commit and reload, `FH-D08`), and call `appendSketchStroke(editor, targetSketchId, stroke)` keeping `targetSketchId` selected.
+       - Else: create standalone `draw.freehand` with `semantic: { points, brush, smoothing, streamline }` and `visual.style` persisting `opacity` whenever `opacity !== defaultOpacityOf(brush)` (omitting `stroke` when `color` is undefined so theme-ink applies, omitting `blendMode` when `"normal"`).
+   - Export collaboration-safe staged `FreehandEraserGesture` contract (for `freehand-15b-ui-canvas-input` and core callers):
+     ```ts
+     export interface FreehandEraserRejection {
+       readonly reason: "capacity" | "has-references";
+       readonly message?: string;
+     }
+     export interface FreehandEraserPreview {
+       readonly cursor: Vec;
+       readonly trail: readonly Vec[];
+       readonly radius: number;
+       readonly erasedCount: number;
+       /** Live staged overrides for elements touched so far (Element = updated/created, null = deleted). */
+       readonly stagedElements: ReadonlyMap<ElementId, Element | null>;
+     }
+     export interface FreehandEraserGestureOptions {
+       readonly mode?: EraserMode;
+       readonly radius?: number;
+       readonly targetSketchId?: ElementId;
+       readonly onRejection?: (rejection: FreehandEraserRejection) => void;
+     }
+     export class FreehandEraserGesture {
+       constructor(
+         editor: Editor,
+         changed: (preview: FreehandEraserPreview | null) => void,
+         options?: () => FreehandEraserGestureOptions,
+       );
+       get active(): boolean;
+       start(pointer: number, point: Vec): boolean;
+       move(pointer: number, point: Vec): void;
+       finish(pointer: number, point: Vec): void;
+       cancel(pointer?: number): boolean;
+       dispose(): void;
+     }
+     ```
+   - **Staged publication boundary (`FH-S986-ERASER-CANCEL-COLLAB`)**:
+     - Subscribe `editor.subscribe(() => this.cancel())` and `editor.camera.subscribe(() => this.cancel())` (exact same pattern as `FreehandGesture`).
+     - NEVER call `editor.beginBatch()`, `editor.apply(...)`, `editor.endBatch()`, or `editor.abortBatch()` during `start()` or `move()`.
+     - On `start(pointer, point)`: reject (`return false`) if already active, `editor.readOnly`, `editor.store.getPage(editor.currentPageId)?.kind === "cad3d"`, or `targetSketchId` is specified but missing/locked/hidden/not on current page. Create a private isolated staging `Editor` (`new Editor({ document: this.editor.getSnapshot(), registry: this.editor.registry })` with `stagedEditor.setCurrentPage(this.editor.currentPageId)`), initialize empty `stagedCommands: Command[]`, `stagedElements` map, `trail = [point]`, run an initial stationary segment check `{ from: point, to: point, radius }` if desired (or track `hasPlanned` so a stationary click-and-release `finish` plans `{ from: point, to: point, radius }`), and emit `changed(preview)`.
+     - On `move(pointer, point)`: plan `{ from: lastPoint, to: point, radius }` against the **private `stagedEditor`** via `planEraseSegment(stagedEditor, segment, { mode, targetSketchId })` (preserving target scope, locked/hidden filtering, capacity preflight, and connected-edge reference safety). Forward any `plan.rejected` to `options.onRejection` without throwing or corrupting staged state. When `plan.commands.length > 0`, apply `plan.commands` ONLY to `stagedEditor`, append `plan.commands` to `stagedCommands`, update `stagedElements` from `stagedEditor.store` for touched element IDs, increment `erasedCount`, and emit `changed(preview)` for live UI feedback.
+     - On `finish(pointer, point)`: if pointer matches and active, run final segment `{ from: lastPoint, to: point, radius }` on `stagedEditor` (always running at least once for stationary click erases), capture `commands = this.stagedCommands`, call `this.cancel()` FIRST to discard staging state and clear preview (mirroring `FreehandGesture.finish` so the subsequent `apply` does not re-enter cancellation), and if `commands.length > 0`, publish the entire swipe in ONE `this.editor.apply(commands)` call (ONE undoable history step, ONE atomic `CollabBinding` Yjs transaction).
+     - On `cancel(pointer?)`: if `!this.active` or pointer mismatch, return `false`; otherwise clear `pointer`, discard `stagedEditor`, `stagedCommands`, and `stagedElements`, emit `changed(null)`, and return `true` with ZERO writes to `this.editor`, `this.editor.history`, or `CollabBinding`.
+
 2. `packages/core/src/index.ts`:
-   - Re-export `freehand/eraser.ts`, `freehand/actions.ts`, `FreehandEraserGesture`, and `FreehandGestureOptions`.
+   - Re-export `freehand/eraser.ts`, `freehand/actions.ts`, `FreehandEraserGesture`, `FreehandGestureOptions`, `FreehandEraserGestureOptions`, `FreehandEraserPreview`, and `FreehandEraserRejection`.
+
 3. `packages/core/src/freehand-gesture.test.ts`:
-   - Add tests for `targetSketchId` drawing, explicit highlighter `opacity: 0`, `0.38`, `1` persistence + reload fidelity (`FH-D08`), omitted highlighter opacity defaulting to `0.38`, `FreehandEraserGesture` 1-step undo & `cancel()` full rollback, and unchanged legacy 2-arg `FreehandGesture`.
-4. `packages/collab/src/diff.test.ts` (`FH-D07`):
-   - Add two-client Yjs regression covering: (a) ordinary independent stroke appends (commute with unique ULIDs); (b) competing partial cuts on the same stroke using `SketchPoint.break` in place under the same `stroke.id` (LWW convergence, unique IDs, zero doubled ink); (c) boundary concurrent stroke appends (`511 + 1 + 1 -> 513`) and point appends (`> 20000`) converging identically on both peers with zero silent ink loss, `validateDocument` reporting `hasErrors === false` + `sketch.capacityExceeded` warning, JSONL `serializeDocument`/`parseDocument` roundtrip succeeding, and subsequent local `appendSketchStroke` rejecting with `"capacity-exceeded"`.
+   - Preserve existing tests and add unit tests for:
+     - `FreehandGesture` with `targetSketchId`, explicit highlighter `opacity: 0`, `0.38`, `1` persistence + reload fidelity (`FH-D08`), omitted highlighter opacity defaulting to `0.38`, `active` getter, and `cancel(): boolean` return values.
+     - `FreehandEraserGesture`: live staged preview (`stagedElements`, `trail`, `erasedCount`) during `move` while `editor.getSnapshot()` and `editor.canUndo()` remain untouched before `finish`; successful multi-segment swipe publishes as ONE undoable edit restored in 1 `editor.undo()`; `cancel()` discards staged work with 0 undo steps and returns `true` when active / `false` when idle; `targetSketchId` scoping, locked/hidden skipping, and `onRejection` callback (`"capacity"` / `"has-references"`).
 
-## Pitfalls
+4. `packages/collab/src/diff.test.ts` (imitate `packages/collab/src/binding.test.ts:6-13` using `Wire`, `peer`, `elementIn`, `expectConverged` from `./binding-test-helpers.ts`):
+   - Add two-client Yjs convergence regressions (`FH-D07` + `FH-S986-ERASER-CANCEL-COLLAB`):
+     1. Ordinary independent `draw.sketch` stroke appends commute with unique ULIDs.
+     2. Competing partial cuts on the same stroke using `SketchPoint.break` in place under the same `stroke.id` converge via LWW with unique IDs and zero doubled ink.
+     3. Boundary concurrent stroke appends (`511 + 1 + 1 -> 513`) and point appends (`> 20000`) converge identically on both peers with zero silent ink loss, `validateDocument` reporting `hasErrors === false` + `sketch.capacityExceeded` warning, JSONL `serializeDocument`/`parseDocument` roundtrip succeeding, and subsequent local `appendSketchStroke` rejecting with `"capacity-exceeded"`.
+     4. **Escape after an independent peer append (`FH-S986-ERASER-CANCEL-COLLAB`)**: two `CollabBinding` clients attached to a sketch with a two-point stroke; peer A starts `FreehandEraserGesture` (partial mode) and moves across the stroke (staging a four-point partial cut locally, publishing nothing); peer B independently appends a distinct two-point stroke; peer A cancels via `eraser.cancel()` (returns `true`, adds no undo step); `wire.flush()` syncs both peers -> `expectConverged(a, b, wire)` passes and BOTH editors and BOTH Yjs documents retain the original two-point stroke AND peer B's appended two-point stroke.
+     5. **Cancellation on remote delivery (`FH-S986-ERASER-CANCEL-COLLAB`)**: two `CollabBinding` clients attached to a sketch with a two-point stroke; peer A starts `FreehandEraserGesture` (partial mode) and moves across the stroke (`eraser.active === true`); peer B appends a distinct two-point stroke and `wire.flush()` delivers the remote update to A while A is mid-swipe -> A's gesture cancels automatically (`eraser.active === false`), calling `eraser.finish(...)` / `eraser.cancel()` afterward is a no-op, no undo step is added on A, `expectConverged(a, b, wire)` passes, and BOTH editors and BOTH Yjs documents retain the original two-point stroke AND peer B's appended two-point stroke.
 
-- NEVER omit `opacity: 1` when `brush === "highlighter"` (`FH-D08`): omitting it makes the renderer fall back to `0.38`.
-- NEVER copy `FreehandGesture`'s unguarded `editor.subscribe(() => this.cancel())` (`packages/core/src/freehand-gesture.ts:16`) into `FreehandEraserGesture` without an `applying` guard (`FH-P5-03`): doing so aborts the batch on the very first incremental `editor.apply()` in `move()`.
-- NEVER leave an open `editor.beginBatch()` if `FreehandEraserGesture` finishes with 0 hits or cancels mid-swipe, and ensure `active` / `cancel(): boolean` accurately report whether a gesture was in flight.
-- Do NOT touch `packages/collab/src/diff.ts` or `ydoc.ts`.
+## Invariants & pitfalls
+
+- NEVER omit `opacity: 1` or `opacity: 0` when `brush === "highlighter"` (`FH-D08`): omitting it makes the renderer fall back to `0.38`.
+- NEVER use `editor.beginBatch()` / `editor.apply()` / `editor.abortBatch()` during `FreehandEraserGesture` `start()` or `move()`: live batches publish uncommitted edits to `CollabBinding` and corrupt peer ink on Escape or diverge locally on remote delivery (`FH-S986-ERASER-CANCEL-COLLAB`).
+- ALWAYS call `this.cancel()` BEFORE `this.editor.apply(commands)` inside `FreehandEraserGesture.finish()` so the commit notification does not re-enter cancellation and `active` is immediately `false`.
+- NEVER mutate `packages/collab/src/diff.ts`, `binding.ts`, `ydoc.ts`, `packages/core/src/history.ts`, or `commands.ts`.
+- Keep all code `noUncheckedIndexedAccess`-safe and free of DOM/Node APIs.
 
 ## Tests (input -> expected)
 
-- `freehand-gesture.test.ts`: highlighter `opacity: 1` -> persisted as `1` (both standalone and sketch); `opacity: 0` -> persisted as `0`; `opacity: 0.38` -> omitted or `0.38`; eraser swipe -> 1 undo restores; `cancel()` -> full rollback.
-- `packages/collab/src/diff.test.ts`: all four two-client Yjs scenarios above converge cleanly and pass validation + JSONL roundtrip.
+- `freehand-gesture.test.ts`: highlighter `opacity: 1` -> persisted as `1` (both standalone and sketch); `opacity: 0` -> persisted as `0`; `opacity: 0.38` -> omitted or `0.38`; eraser `move` -> staged preview updated while live `editor` unchanged; eraser `finish` -> 1 undo restores entire swipe; eraser `cancel()` -> returns `true`, leaves document unchanged, adds 0 undo steps.
+- `packages/collab/src/diff.test.ts`: all 5 two-client Yjs scenarios (independent appends, competing same-stroke partial cuts, boundary 513 strokes / >20000 points + JSONL roundtrip, Escape after independent peer append, and automatic cancellation on remote delivery) converge cleanly (`expectConverged`) with zero ink loss and zero divergence.
 
 ## Acceptance criteria
 
-- All gesture, opacity persistence, core re-export, and two-client collab tests pass with zero Biome issues.
+- `FreehandGesture` and collaboration-safe staged `FreehandEraserGesture` satisfy `FH-D07`, `FH-D08`, `FH-D09`, and `FH-S986-ERASER-CANCEL-COLLAB` with `packages/core/src/index.ts` re-exports in place.
+- Both new two-client cancellation cases in `packages/collab/src/diff.test.ts` and the local successful-swipe 1-step undo test in `packages/core/src/freehand-gesture.test.ts` pass alongside all existing tests with zero Biome issues.
 
 ## Verification
 
 - `bunx biome check packages/core/src/freehand-gesture.ts packages/core/src/index.ts packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts && bun test packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts`
 
-## Amendment 2026-11-29 (blocked-wave-scope-or-contract, round 1)
-
-- **Decision**: Reindexed from Wave 4 to amended Wave 2 after promoting the 5 accepted Wave 1-3 s985 plans to `acceptedDependencies` in `impl-plans/active/freehand-s985-dispatch.json`. Active `dependsOn` remains `["freehand-05c-eraser-planner"]`; `planId`, `writePaths`, `sharedPaths`, `artifactRoots`, acceptance criteria, and verification are unchanged.
-
 ## Progress
 
-Pending. Record date, fresh-read `git hash-object` before/after each owned file, command, exit status, and pass/fail counts.
+Pending (session 986). Before editing, record fresh-read `git hash-object` for each owned file; after editing, record post-edit hashes, verification command, exit status, and pass/fail counts.

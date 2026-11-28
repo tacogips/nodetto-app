@@ -1,0 +1,389 @@
+{
+  "taskId": "freehand-s986",
+  "workflowMode": "issue-resolution",
+  "workflowExecutionId": "gemini-neon-terra-design-and-implement-review-loop-session-986",
+  "continuationOf": "freehand-s985",
+  "implementationBranch": "feat/freehand-mode",
+  "baseBranch": "feat/freehand-mode",
+  "remote": "origin",
+  "gitPush": false,
+  "originalHead": "438f3c8cea2a4590c89eaf7d1699e03b32f82c69",
+  "designDocPaths": [
+    "design-docs/specs/design-freehand.md"
+  ],
+  "evidenceRoot": "tmp/freehand-s986",
+  "acceptedDependencies": [
+    {
+      "planId": "freehand-01-ir",
+      "planPath": "impl-plans/active/freehand-01-ir.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "freehand PageKind/PageMode, additive FreehandSemantic, SketchPoint/SketchStroke/SketchSemantic, DRAW_SKETCH registry and validation."
+    },
+    {
+      "planId": "freehand-02-io-jsonl",
+      "planPath": "impl-plans/active/freehand-02-io-jsonl.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "Canonical JSONL freehand.jsonl fixture, D2 omission warning, and roundtrip tests."
+    },
+    {
+      "planId": "freehand-03-core-algo",
+      "planPath": "impl-plans/active/freehand-03-core-algo.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "Brush presets, canvas-mode theme palettes, O(N) smoothing/simplification, shared pressureStrokeGeometry, brush-aware freehandGeometry."
+    },
+    {
+      "planId": "freehand-04a-core-tools",
+      "planPath": "impl-plans/active/freehand-04a-core-tools.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "Tool.FreehandMarker, FreehandHighlighter, FreehandEraser, FreehandBox, FREEHAND_TOOLS, isFreehandTool, and SHAPE_CATALOGUE freehand listing."
+    },
+    {
+      "planId": "freehand-04b-core-sketch",
+      "planPath": "impl-plans/active/freehand-04b-core-sketch.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "draw.sketch shape util, immutable 320x220 viewBox, O(1) pad pattern spec, rotation, label editing, warnings, and core/ui-solid re-exports."
+    },
+    {
+      "planId": "freehand-06-core-actions",
+      "planPath": "impl-plans/active/freehand-06-core-actions.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "Preflighted FreehandActionResult conversion and sketch mutation helpers in packages/core/src/freehand/actions.ts."
+    },
+    {
+      "planId": "freehand-07-svg-export",
+      "planPath": "impl-plans/active/freehand-07-svg-export.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "canvasMode-aware draw.freehand and draw.sketch SVG export with O(1) <pattern> pads and single sketch-scoped opacity wrapper."
+    },
+    {
+      "planId": "freehand-08-ui-workspaces",
+      "planPath": "impl-plans/active/freehand-08-ui-workspaces.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "freehand workspace, ShapePalette and search across all 15 non-cad3d modes, cad3d exclusion, and desktop selectWorkspacePage."
+    },
+    {
+      "planId": "freehand-10-desktop-export-theme",
+      "planPath": "impl-plans/active/freehand-10-desktop-export-theme.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "Desktop App -> ExportDialog -> AssetExportSection -> rasterExportSnapshot canvasMode forwarding."
+    },
+    {
+      "planId": "freehand-11-cli-commands",
+      "planPath": "impl-plans/active/freehand-11-cli-commands.md",
+      "commit": "7b486d5dc500cef084d47efd4ac1adafe7f822f2",
+      "provides": "CLI types, shapes, draw, edit, export --theme light|dark, and capture --theme light|dark support."
+    },
+    {
+      "planId": "freehand-05a-eraser-caps-dash",
+      "planPath": "impl-plans/active/freehand-05a-eraser-caps-dash.md",
+      "commit": "438f3c8cea2a4590c89eaf7d1699e03b32f82c69",
+      "provides": "General multi-segment cap-aware uniform solid splitting (round/butt/square including oblique square-cap corners) and bounded modular dashed splitting (MAX_DASH_ENUM_CYCLES = 64, phasePreservedDashOffset, zero-length round/square dash-cap coverage FH-S985-ZERO-LENGTH-DASH, non-wrapping closed dashed seams, stats.dashChecks)."
+    },
+    {
+      "planId": "freehand-12-ui-views-toolbar",
+      "planPath": "impl-plans/active/freehand-12-ui-views-toolbar.md",
+      "commit": "438f3c8cea2a4590c89eaf7d1699e03b32f82c69",
+      "provides": "Single-writer packages/ui-solid/src/freehand-state.ts (freehandUiState, FreehandEraserMode), token-only FreehandToolbar.tsx/.css, SketchView.tsx, upgraded FreehandView.tsx, ShapeView.tsx canvasMode/activeSketchId dispatch, theme-tokens.test.ts coverage, and test-dom/freehand-views.dom.tsx."
+    },
+    {
+      "planId": "freehand-13-ui-inspector",
+      "planPath": "impl-plans/active/freehand-13-ui-inspector.md",
+      "commit": "438f3c8cea2a4590c89eaf7d1699e03b32f82c69",
+      "provides": "SketchSection.tsx, StrokeSection.tsx brush preset & pack action, Inspector.tsx draw.sketch dispatch, sketch-section.test.ts, and test-dom/freehand-inspector.dom.tsx."
+    },
+    {
+      "planId": "freehand-15a-ui-toolbar-pages",
+      "planPath": "impl-plans/active/freehand-15a-ui-toolbar-pages.md",
+      "commit": "438f3c8cea2a4590c89eaf7d1699e03b32f82c69",
+      "provides": "Dedicated FREEHAND_TOOL_MENU in Toolbar.tsx (TOOL_MENUS untouched), contextual FreehandToolbar mount, New freehand page in Toolbar.tsx and PageList.tsx (preserving read-only .nodetto-page-list-add absence), interaction-creation.test.ts gesture update, and freehand-toolbar.test.ts / test-dom/freehand-toolbar.dom.tsx."
+    },
+    {
+      "planId": "freehand-05b-eraser-pressure",
+      "planPath": "impl-plans/active/freehand-05b-eraser-pressure.md",
+      "commit": "438f3c8cea2a4590c89eaf7d1699e03b32f82c69",
+      "provides": "O(N) fill-rule='evenodd' painted-region gating and variable-width pressure outline hit-testing/splitting via shared pressureStrokeGeometry for pen, marker, and brushless legacy strokes in packages/core/src/freehand/eraser.ts and eraser.test.ts (34/34 passing)."
+    }
+  ],
+  "reviewContext": {
+    "issueReference": "feat/freehand-mode:final-4-plans",
+    "userProblem": "Complete the final 4 implementation plans of the nodetto freehand-write shape (draw.sketch), upgraded freehand tools (pen, marker, highlighter, eraser), and freehand mode on branch feat/freehand-mode at HEAD 438f3c8cea2a4590c89eaf7d1699e03b32f82c69, on top of the 15 already-landed plans (10 at 7b486d5 and 5 at 438f3c8) and frozen design-docs/specs/design-freehand.md.",
+    "requiredOutcomes": [
+      "All 4 final plans (freehand-05c-eraser-planner, freehand-09-core-gesture-collab, freehand-15b-ui-canvas-input, freehand-14-cli-parity-docs) are implemented, reviewed, and integrated cleanly on feat/freehand-mode.",
+      "Rendered-metric planEraseSegment supports unrotated box-rendered mapping, conservative square-cap-safe AABB early reject ((renderedWidth / 2) * Math.SQRT2), draw.sketch immutable viewBox + SketchPoint.break:true updates, per-survivor strokeDashOffset phase preservation (for [10,30] and [0,20]), FH-D10 connected-edge safety via { type: 'deleteElements', ids: [id] }, and MAX_SKETCH_POINTS/MAX_PATH_POINTS atomic capacity preflight.",
+      "FreehandGesture brush-aware opacity persistence (0, 0.38, 1), collaboration-safe staged FreehandEraserGesture (private staging Editor publishing one undoable editor.apply(commands) at finish, discarding cleanly on cancel() or external document/camera invalidation without touching live Editor/History/CollabBinding per FH-S986-ERASER-CANCEL-COLLAB), packages/core/src/index.ts re-exports, and two-client Yjs convergence regressions (including Escape after peer append and cancellation on remote delivery) pass.",
+      "Canvas mode and activeSketchId propagation, FreehandInput direct ink entry and live staged eraser preview, double-click sketch entry/header label edit, explicit non-ink tool-switch exit (V clearing activeSketchId even when already on Tool.Select), temporary Space pan preserving activeSketchId across releaseSpace ordering, P/M/K/E/S shortcuts (blocked on cad3d), and strict 3-tier consumed Escape precedence work end-to-end in light and dark themes.",
+      "Native Rust CLI (nodetto-cli, Boa + resvg) built with CARGO_TERM_QUIET=true and isolated CARGO_TARGET_DIR=target/freehand-14 matches Bun CLI identically in apps/cli/src/native-parity/freehand.test.ts with 0 skipped tests.",
+      "docs/freehand.md documents freehand mode, tools, draw.sketch availability across all 15 non-cad3d modes and cad3d exclusion, IR schema, and CLI usage, and README.md mentions and links to docs/freehand.md without emojis.",
+      "Final integration passes bun run typecheck, bun run lint, mise run verify, and mise run test-cli with zero regressions."
+    ],
+    "nonGoals": [
+      "Do not modify design-docs/specs/design-freehand.md or re-emit/rewrite any of the 15 completed plans (01, 02, 03, 04a, 04b, 05a, 05b, 06, 07, 08, 10, 11, 12, 13, 15a).",
+      "No raster bitmap painting, pixel-buffer brushes, WebGL layers, or handwriting OCR.",
+      "Do not allow draw.freehand, draw.sketch, or freehand mode on cad3d pages.",
+      "Do not bump SCHEMA_VERSION, change COORDINATE_PRECISION, modify Yjs sync protocol/diff.ts/binding.ts/ydoc.ts or server code, edit packages/core/src/history.ts or commands.ts, add runtime dependencies, edit test-dom/setup.ts or bunfig.toml, or add auth/secret/deployment config."
+    ],
+    "constraints": [
+      "Work only inside /Users/taco/gits/tacogips/nodetto-app-freehand on branch feat/freehand-mode; gitPush is false (never push, never rewrite history, never touch other worktrees).",
+      "Follow AGENTS.md: English only, no emojis, strict typing, and CARGO_TERM_QUIET=true for all cargo commands.",
+      "Shared packages (packages/ir, packages/core, packages/io, packages/collab) must be typed for noUncheckedIndexedAccess; never run ad-hoc tsc --noUncheckedIndexedAccess over packages/ui-solid, apps/desktop, or unrelated *.test.ts files.",
+      "packages/io runtime code must not import @nodetto/core; packages/core/src/pcb must import only itself; no DOM or Node APIs in packages/ir, packages/core, or packages/io.",
+      "Keep per-element and per-point work strictly linear O(N) for the embedded native CLI JS interpreter.",
+      "For freehand-05c-eraser-planner, implement planEraseSegment and its tests in packages/core/src/freehand/eraser.ts and packages/core/src/freehand/eraser.test.ts in one clean pass, then run Biome check and bun test AFTER editing.",
+      "Per-plan verification commands must be focused (bun test <paths>, bunx biome check on touched files), exit 0, run at least one test, use isolated CARGO_TARGET_DIR=target/freehand-14 for native builds, run at most two concurrent bun/cargo test processes, and leave no *.test.ts under target/ or tmp/.",
+      "Every plan sets artifactRoots to [\"target\", \"tmp/cad3d\"] exactly, lists every edited file including docs, tests, and its own plan file in writePaths, keeps parallel writePaths strictly disjoint, and chains plans touching the same file via dependsOn."
+    ],
+    "designDecisionsAndRationale": [
+      {
+        "decision": "FH-S986-ERASER-CANCEL-COLLAB: FreehandEraserGesture stages incremental planEraseSegment edits on a private isolated Editor during start/move, exposes FreehandEraserPreview (including stagedElements) for live UI feedback, publishes ONE undoable editor.apply(commands) on finish (after calling cancel() first), and discards staged work on cancel() or external editor/camera notifications with zero live Editor/History/CollabBinding writes.",
+        "rationale": "Avoids publishing uncommitted mid-swipe edits to CollabBinding, preventing Escape from corrupting concurrent peer ink and preventing remote Yjs updates from diverging local state during an active erase swipe."
+      },
+      {
+        "decision": "FH-S986-NATIVE-CLI-TARGET-DIR: freehand-14-cli-parity-docs builds the native CLI with CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/freehand-14 cargo build --release -p nodetto-cli and executes parity tests with NODETTO_CLI_TEST_BINARY=target/freehand-14/release/nodetto-cli.",
+        "rationale": "Isolates Cargo build artifacts under artifactRoot target/ while guaranteeing nativeTest runs every parity case with zero skips."
+      },
+      {
+        "decision": "FH-S985-ZERO-LENGTH-DASH: zero-length painted dash intervals (e.g. [0, 20]) are empty ONLY for cap === 'butt' and retain painted cap geometry for cap === 'round' and cap === 'square' inside bounded modular enumeration (MAX_DASH_ENUM_CYCLES = 64), including per-survivor phasePreservedDashOffset in planEraseSegment.",
+        "rationale": "Aligns eraser coverage with IR validation, stroke-dash.ts, SVG export, and SVG 2 stroke geometry while keeping design-docs/specs/design-freehand.md unchanged."
+      },
+      {
+        "decision": "FH-D02/FH-D05/FH-D07/FH-D08/FH-D09/FH-D10 + FH-P02: { type: 'deleteElements', ids: [id] } command, square-cap Math.SQRT2 AABB expansion, token-only dark/light ink, brush-aware opacity persistence, V clearing activeSketchId even when already on Tool.Select, releaseSpace-safe Space pan, strict 3-tier consumed Escape precedence, and test-dom subprocess harness.",
+        "rationale": "Preserves all existing tests, theme-token invariants, keyboard/pointer ergonomics, and collaborative CRDT convergence."
+      }
+    ],
+    "intentionalTradeoffs": [
+      "Keep design-docs/specs/design-freehand.md unchanged; carry FH-S986-ERASER-CANCEL-COLLAB, FH-S986-NATIVE-CLI-TARGET-DIR, FH-S985-ZERO-LENGTH-DASH, and deleteElements command mapping in the 4 active plans and dispatch manifest.",
+      "SolidJS browser-DOM tests execute in packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx via Bun.spawnSync (FH-P02) without editing root bunfig.toml or test-dom/setup.ts."
+    ],
+    "supportedEdgeCases": [
+      "Anisotropic 4x/0.25x stretched sketch, oblique square-cap (0,0)->(100,100) at (0,-2.6), r=0.1 without AABB early reject, butt (-2,0) miss vs positive round control.",
+      "Dashed [10,30] gap (25,0) miss + partial cut [3,7] preserving downstream [7,10]/[40,50]/[80,90] + 1-step undo, zero-length [0,20] round/square dot hit at (40,0), r=0.25 excluding x=40 while preserving x=20 and x=60 vs butt miss.",
+      "Tapered pen AND brushless legacy draw.freehand (5,6.1) hit vs (5,6.4) miss, closed figure-8 even-odd hole (50,50) miss vs painted (25,25)/(60,50) hits.",
+      "Rotated and resized standalone draw.freehand, connected edge.generic 1-run in-place trim vs multi-run rejected:'has-references', MAX_SKETCH_POINTS rejected:'capacity', locked/hidden skipping, and targetSketchId scoping.",
+      "Two-client Yjs convergence for independent appends, competing same-stroke partial cuts, 511+1+1/>20000 boundary merges + JSONL roundtrip, Escape after independent peer append, and automatic cancellation on remote delivery.",
+      "Explicit highlighter opacity 0/0.38/1 persistence, V+drag move (including when already on Tool.Select), 3-tier consumed Escape precedence, temporary Space pan preserving activeSketchId across releaseSpace ordering, and Bun vs Native CLI light/dark parity."
+    ],
+    "outOfScopeEdgeCases": [
+      "draw.sketch or freehand mode on cad3d pages (explicitly rejected in IR, UI, and CLI).",
+      "Raster bitmap brushes, handwriting OCR, or Yjs sync server modifications."
+    ],
+    "sourcePaths": [
+      "design-docs/specs/design-freehand.md",
+      "impl-plans/active/freehand-05c-eraser-planner.md",
+      "impl-plans/active/freehand-09-core-gesture-collab.md",
+      "impl-plans/active/freehand-15b-ui-canvas-input.md",
+      "impl-plans/active/freehand-14-cli-parity-docs.md"
+    ],
+    "finalVerification": [
+      "bun run typecheck",
+      "bun run lint",
+      "mise run verify",
+      "mise run test-cli"
+    ]
+  },
+  "waves": [
+    [
+      "freehand-05c-eraser-planner"
+    ],
+    [
+      "freehand-09-core-gesture-collab"
+    ],
+    [
+      "freehand-15b-ui-canvas-input",
+      "freehand-14-cli-parity-docs"
+    ]
+  ],
+  "plans": [
+    {
+      "planId": "freehand-05c-eraser-planner",
+      "planPath": "impl-plans/active/freehand-05c-eraser-planner.md",
+      "progressPath": "impl-plans/active/freehand-05c-eraser-planner.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "impl-plans/active/freehand-05c-eraser-planner.md",
+        "packages/core/src/freehand/eraser.ts",
+        "packages/core/src/freehand/eraser.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {
+          "path": "packages/core/src/freehand/eraser.ts",
+          "intendedEdit": "Implement planEraseSegment, EraserMode, EraserStrokeSegment, PlanEraseOptions, and ErasePlanResult with unrotated box-rendered space, square-cap-safe AABB early reject ((renderedWidth / 2) * Math.SQRT2), draw.sketch immutable viewBox + SketchPoint.break:true updates, per-survivor strokeDashOffset phase preservation, FH-D10 connected-edge reference safety using { type: 'deleteElements', ids: [id] }, and MAX_SKETCH_POINTS/MAX_PATH_POINTS atomic capacity preflight."
+        },
+        {
+          "path": "packages/core/src/freehand/eraser.test.ts",
+          "intendedEdit": "Keep all 34 baseline 05a/05b tests and add full planEraseSegment acceptance regressions (anisotropic 4x/0.25x, oblique square-cap AABB/hit, butt vs round, tapered pen/brushless, dashed [10,30] + [0,20] phase preservation & 1-step undo, figure-8 even-odd hole, connected edge.generic FH-D10 trim vs multi-run rejection vs disconnected ULIDs, rotated/resized standalone, MAX_SKETCH_POINTS capacity preflight, locked/hidden skipping, targetSketchId)."
+        }
+      ],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d"
+      ],
+      "acceptanceCriteria": [
+        "planEraseSegment and all exported planner types are implemented in packages/core/src/freehand/eraser.ts with unrotated box-rendered mapping, conservative square-cap-safe AABB early reject, zero commands on misses (butt cap, dash gap, even-odd hole), and exact viewBox/SketchPoint.break:true roundtrip.",
+        "Standalone partial splits preserve per-survivor strokeDashOffset (for [10,30] and [0,20]), keep original element.id + attached edge.generic on 1-run trims, reject multi-run splits on connected strokes with rejected:'has-references', use { type: 'deleteElements', ids: [id] } on 0-run deletions, and enforce MAX_SKETCH_POINTS atomically with rejected:'capacity'.",
+        "All planEraseSegment acceptance regressions pass alongside all 34 existing 05a/05b tests in packages/core/src/freehand/eraser.test.ts with strictly linear O(N) work, noUncheckedIndexedAccess-safe typing, and zero Biome issues, with verification executed AFTER editing."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/freehand/eraser.ts packages/core/src/freehand/eraser.test.ts && bun test packages/core/src/freehand/eraser.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-09-core-gesture-collab",
+      "planPath": "impl-plans/active/freehand-09-core-gesture-collab.md",
+      "progressPath": "impl-plans/active/freehand-09-core-gesture-collab.md",
+      "wave": 2,
+      "dependsOn": [
+        "freehand-05c-eraser-planner"
+      ],
+      "writePaths": [
+        "impl-plans/active/freehand-09-core-gesture-collab.md",
+        "packages/core/src/freehand-gesture.ts",
+        "packages/core/src/index.ts",
+        "packages/core/src/freehand-gesture.test.ts",
+        "packages/collab/src/diff.test.ts",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {
+          "path": "packages/core/src/freehand-gesture.ts",
+          "intendedEdit": "Add optional FreehandGestureOptions with brush-aware opacity persistence (FH-D08) and targetSketchId, implement collaboration-safe staged FreehandEraserGesture (private staging Editor, FreehandEraserPreview with stagedElements, one undoable editor.apply(commands) on finish after cancel(), zero live Editor/History/CollabBinding writes on start/move/cancel per FH-S986-ERASER-CANCEL-COLLAB), and expose active: boolean plus cancel(pointer?): boolean on both gestures."
+        },
+        {
+          "path": "packages/core/src/index.ts",
+          "intendedEdit": "Re-export freehand/eraser.ts, freehand/actions.ts, FreehandEraserGesture, FreehandGestureOptions, FreehandEraserGestureOptions, FreehandEraserPreview, and FreehandEraserRejection."
+        },
+        {
+          "path": "packages/core/src/freehand-gesture.test.ts",
+          "intendedEdit": "Add unit tests for FreehandGesture targetSketchId, highlighter opacity 0/0.38/1 persistence, active/cancel():boolean, and FreehandEraserGesture live staged preview, 1-step undo commit, cancel() discard, targetSketchId scoping, locked/hidden skipping, and onRejection."
+        },
+        {
+          "path": "packages/collab/src/diff.test.ts",
+          "intendedEdit": "Add 5 two-client Yjs convergence regressions (independent appends, competing same-stroke partial cuts via SketchPoint.break, boundary 513 strokes / >20000 points + JSONL roundtrip, Escape after independent peer append, and automatic cancellation on remote delivery) without modifying packages/collab/src/diff.ts or binding.ts."
+        }
+      ],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d"
+      ],
+      "acceptanceCriteria": [
+        "FreehandGesture and collaboration-safe staged FreehandEraserGesture satisfy FH-D07, FH-D08, FH-D09, and FH-S986-ERASER-CANCEL-COLLAB with packages/core/src/index.ts re-exports in place under noUncheckedIndexedAccess.",
+        "Both new two-client cancellation cases (Escape after peer append and automatic cancellation on remote delivery) plus the 3 convergence/boundary cases in packages/collab/src/diff.test.ts and the local successful-swipe 1-step undo test in packages/core/src/freehand-gesture.test.ts pass alongside all existing tests with zero Biome issues."
+      ],
+      "verification": [
+        "bunx biome check packages/core/src/freehand-gesture.ts packages/core/src/index.ts packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts && bun test packages/core/src/freehand-gesture.test.ts packages/collab/src/diff.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-15b-ui-canvas-input",
+      "planPath": "impl-plans/active/freehand-15b-ui-canvas-input.md",
+      "progressPath": "impl-plans/active/freehand-15b-ui-canvas-input.md",
+      "wave": 3,
+      "dependsOn": [
+        "freehand-09-core-gesture-collab"
+      ],
+      "writePaths": [
+        "impl-plans/active/freehand-15b-ui-canvas-input.md",
+        "packages/ui-solid/src/FreehandInput.tsx",
+        "packages/ui-solid/src/Canvas.tsx",
+        "packages/ui-solid/src/canvas/visual-units.tsx",
+        "packages/ui-solid/src/interaction/pointer.ts",
+        "packages/ui-solid/src/interaction/keyboard.ts",
+        "packages/ui-solid/src/freehand-ui.test.ts",
+        "packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {
+          "path": "packages/ui-solid/src/Canvas.tsx",
+          "intendedEdit": "Forward canvasMode and activeSketchId to visual-units, pass canvasMode and temporaryHand to FreehandInput, mount FreehandInput when activeSketchId or freehand tool is active on non-cad3d pages, and clear activeSketchId on explicit non-ink tool switch safe against releaseSpace ordering."
+        },
+        {
+          "path": "packages/ui-solid/src/canvas/visual-units.tsx",
+          "intendedEdit": "Forward canvasMode and activeSketchId={freehandUiState(props.editor).activeSketchId} to ShapeView."
+        },
+        {
+          "path": "packages/ui-solid/src/FreehandInput.tsx",
+          "intendedEdit": "Support Pen/Marker/Highlighter/Eraser standalone and inside draw.sketch with canvas-mode preview, live staged eraser feedback via FreehandEraserPreview without mutating editor.store during pointermove, pointer-events:none during temporaryHand, conditional stopPropagation only on owned primary gestures, and Tier-1-only Escape consumption via gesture.active / cancel():boolean."
+        },
+        {
+          "path": "packages/ui-solid/src/interaction/pointer.ts",
+          "intendedEdit": "Double-click draw.sketch body enters activeSketchId; header double-click edits label inline."
+        },
+        {
+          "path": "packages/ui-solid/src/interaction/keyboard.ts",
+          "intendedEdit": "Add P/M/K/E/S shortcuts (blocked on cad3d), clear activeSketchId(null) on non-freehand TOOL_KEYS even when tool is already Tool.Select, and implement Tier-2 consumed Escape for activeSketchId."
+        },
+        {
+          "path": "packages/ui-solid/src/freehand-ui.test.ts",
+          "intendedEdit": "Create test runner spawning test-dom/freehand-canvas.dom.tsx via Bun.spawnSync with test-dom harness (FH-P02)."
+        },
+        {
+          "path": "packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx",
+          "intendedEdit": "Create SolidJS browser-DOM test script covering standalone/in-sketch drawing, staged eraser live preview + commit + mid-swipe Escape cancel, dark/light canvasMode propagation, double-click body vs header, V+drag move (including when already on Tool.Select), 3-tier Escape precedence, Space pan preserving activeSketchId, and P/M/K/E/S shortcuts."
+        }
+      ],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d"
+      ],
+      "acceptanceCriteria": [
+        "Canvas mode and activeSketchId propagation, FreehandInput (including staged eraser preview and active/cancel():boolean Escape contract), double-click entry, V exit (including when already on Tool.Select), Space pan preserving activeSketchId, P/M/K/E/S shortcuts, and strict 3-tier consumed Escape precedence work in both light and dark themes per Section 6.4.",
+        "packages/ui-solid/src/freehand-ui.test.ts (spawning test-dom/freehand-canvas.dom.tsx), packages/ui-solid/src/shortcuts.test.ts, and Biome pass with zero regressions."
+      ],
+      "verification": [
+        "bunx biome check packages/ui-solid/src/FreehandInput.tsx packages/ui-solid/src/Canvas.tsx packages/ui-solid/src/canvas/visual-units.tsx packages/ui-solid/src/interaction/pointer.ts packages/ui-solid/src/interaction/keyboard.ts packages/ui-solid/src/freehand-ui.test.ts packages/ui-solid/src/test-dom/freehand-canvas.dom.tsx && bun test packages/ui-solid/src/freehand-ui.test.ts packages/ui-solid/src/shortcuts.test.ts"
+      ]
+    },
+    {
+      "planId": "freehand-14-cli-parity-docs",
+      "planPath": "impl-plans/active/freehand-14-cli-parity-docs.md",
+      "progressPath": "impl-plans/active/freehand-14-cli-parity-docs.md",
+      "wave": 3,
+      "dependsOn": [
+        "freehand-09-core-gesture-collab"
+      ],
+      "writePaths": [
+        "impl-plans/active/freehand-14-cli-parity-docs.md",
+        "apps/cli/src/native-parity/freehand.test.ts",
+        "docs/freehand.md",
+        "README.md",
+        "target",
+        "tmp/cad3d"
+      ],
+      "sharedPaths": [],
+      "sharedPathNotes": [
+        {
+          "path": "apps/cli/src/native-parity/freehand.test.ts",
+          "intendedEdit": "Create Bun vs Native CLI parity suite covering types, shapes, edit, validate, format, inspect, export --theme light|dark, export png, and capture --theme light|dark."
+        },
+        {
+          "path": "docs/freehand.md",
+          "intendedEdit": "Create user and IR/CLI documentation covering Freehand mode, tools, draw.sketch availability across all 15 non-cad3d modes and cad3d exclusion, IR schema, and CLI usage."
+        },
+        {
+          "path": "README.md",
+          "intendedEdit": "Add concise Freehand feature bullet linking to docs/freehand.md without emojis."
+        }
+      ],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d"
+      ],
+      "acceptanceCriteria": [
+        "Native nodetto-cli builds cleanly with CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/freehand-14 cargo build --release -p nodetto-cli, and apps/cli/src/native-parity/freehand.test.ts runs all cases against NODETTO_CLI_TEST_BINARY=target/freehand-14/release/nodetto-cli with 0 skips and 0 failures.",
+        "docs/freehand.md documents freehand mode, tools, draw.sketch availability across all 15 non-cad3d modes and cad3d exclusion, IR schema, and CLI usage, and README.md mentions and links to docs/freehand.md without emojis.",
+        "Biome passes on apps/cli/src/native-parity/freehand.test.ts."
+      ],
+      "verification": [
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/freehand-14 cargo build --release -p nodetto-cli && bunx biome check apps/cli/src/native-parity/freehand.test.ts && NODETTO_CLI_TEST_BINARY=target/freehand-14/release/nodetto-cli bun test apps/cli/src/native-parity/freehand.test.ts"
+      ]
+    }
+  ]
+}
