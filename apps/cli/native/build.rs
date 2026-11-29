@@ -11,6 +11,7 @@ fn main() {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../../..");
     for path in [
         "apps/cli/src",
+        "apps/cli/skills",
         "apps/cli/scripts/build-engine.ts",
         "packages/core/src",
         "packages/ir/src",

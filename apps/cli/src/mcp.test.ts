@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { Editor } from "@nodetto/core";
 import { parseDocument, serializeDocument } from "@nodetto/io";
 import { runCliAsync } from "./cli.ts";
@@ -11,6 +13,7 @@ import type { CommandIo, CommandResult } from "./commands.ts";
 import { COMMAND_HELP } from "./help.ts";
 import { createMcpServer } from "./mcp.ts";
 import { MCP_INLINE_MAX_BYTES } from "./mcp-image.ts";
+import { SKILLS_EXTENSION_ID } from "./mcp-skills.ts";
 
 const doc = [
   '{"kind":"document","schemaVersion":1,"id":"doc","title":"Shop"}',
@@ -604,5 +607,89 @@ test("MCP inline capture attaches each call's own write", async () => {
   } finally {
     await first.close();
     await second.close();
+  }
+});
+
+test("MCP server advertises Skills over MCP (SEP-2640) and serves verified skill:// resources", async () => {
+  const { io } = memoryIo();
+  const { client, close } = await connect(io);
+  try {
+    const capabilities = client.getServerCapabilities();
+    expect(capabilities?.resources).toBeDefined();
+    expect(capabilities?.extensions?.[SKILLS_EXTENSION_ID]).toEqual({
+      directoryRead: false,
+    });
+
+    const skillsList = await client.request(
+      { method: "skills/list", params: {} },
+      z.object({
+        skills: z.array(
+          z.object({
+            uri: z.string(),
+            name: z.string(),
+            description: z.string(),
+            frontmatter: z.object({
+              name: z.string(),
+              description: z.string(),
+              license: z.string(),
+            }),
+            files: z.array(
+              z.object({
+                uri: z.string(),
+                size: z.number().int(),
+                sha256: z.string(),
+              }),
+            ),
+          }),
+        ),
+        resultType: z.literal("complete"),
+      }),
+    );
+    expect(skillsList.skills.length).toBeGreaterThanOrEqual(5);
+    const authoring = skillsList.skills.find(
+      (s) => s.name === "nodetto-diagram-authoring",
+    );
+    expect(authoring).toBeDefined();
+    if (!authoring) return;
+
+    const fetched = await client.request(
+      { method: "skills/get", params: { uri: authoring.uri } },
+      z.object({
+        uri: z.string(),
+        name: z.string(),
+        files: z.array(
+          z.object({
+            uri: z.string(),
+            size: z.number().int(),
+            sha256: z.string(),
+          }),
+        ),
+      }),
+    );
+    expect(fetched.uri).toBe(authoring.uri);
+    expect(fetched.files.length).toBeGreaterThanOrEqual(2);
+
+    const { resources } = await client.listResources();
+    for (const file of fetched.files) {
+      expect(resources.some((r) => r.uri === file.uri)).toBe(true);
+      const read = await client.readResource({ uri: file.uri });
+      const firstContent = read.contents[0];
+      expect(firstContent && "text" in firstContent).toBe(true);
+      if (!firstContent || !("text" in firstContent)) continue;
+      const bytes = Buffer.from(firstContent.text, "utf8");
+      expect(bytes.byteLength).toBe(file.size);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+        file.sha256,
+      );
+    }
+
+    await expect(
+      client.request(
+        { method: "skills/get", params: { uri: "skill://missing/SKILL.md" } },
+        z.object({}),
+      ),
+    ).rejects.toThrow();
+  } finally {
+    await close();
   }
 });

@@ -343,6 +343,35 @@ codes set MCP `isError`, including drift (1), invalid input (2), strict
 warnings (3), and edit contention (4). An unsuccessful call leaves the
 server available for further calls.
 
+### Skills over MCP (`io.modelcontextprotocol/skills`) and `nodetto-cli skills`
+
+Built-in Agent Skills are authored as standard Markdown folders under
+`apps/cli/skills/<skill-name>/SKILL.md` (with optional `references/*.md` files)
+and are loaded from disk in Bun or embedded automatically at build time for the
+native Rust binary.
+
+Both the Bun and native Rust MCP servers implement the MCP Skills Extension
+(SEP-2640, capability `extensions["io.modelcontextprotocol/skills"]`) alongside
+standard MCP `resources`:
+
+- `skills/list` returns the built-in nodetto Agent Skills catalog (`uri`, `name`,
+  `description`, parsed `frontmatter`, and per-file `size` + `sha256` manifests)
+  for progressive disclosure.
+- `skills/get` returns the manifest for a single skill by `skill://<name>/SKILL.md`
+  (or `skill://<name>`).
+- `resources/list` and `resources/read` serve every `skill://<name>/SKILL.md` and
+  supporting `skill://<name>/references/...` file as `text/markdown`, matching
+  the advertised byte sizes and SHA-256 digests.
+
+From the terminal, use `nodetto-cli skills` to list skills or print skill prompts:
+
+```bash
+nodetto-cli skills
+nodetto-cli skills nodetto-diagram-authoring
+nodetto-cli skills show nodetto-diagram-authoring --file references/edit-ops.md
+nodetto-cli skills prompt --all --body
+```
+
 Paths resolve from the server process's working directory. Use absolute
 paths when the client's working directory is uncertain. Export SVG text or
 write SVG, PNG, PDF, and HTML ZIP output with the same CLI options. Binary

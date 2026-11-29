@@ -2,10 +2,12 @@ use crate::engine::{self, CommandResult, Input};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use rmcp::{model::*, service::RequestContext, ErrorData, RoleServer, ServerHandler, ServiceExt};
 use serde::Deserialize;
-use serde_json::json;
-use std::{borrow::Cow, io, path::Path, sync::Arc};
+use serde_json::{json, Value};
+use std::{borrow::Cow, collections::HashMap, io, path::Path, sync::Arc};
 
 use engine::MCP_INLINE_MAX_BYTES;
+
+const SKILLS_EXTENSION_ID: &str = "io.modelcontextprotocol/skills";
 
 /// The capture tokens of a tool call and its `--cwd` folder, when the call
 /// is a capture. The global options are the ones the engine itself accepts
@@ -93,9 +95,99 @@ fn capture_content(
     Some(block.unwrap_or_else(|error| ContentBlock::text(format!("Image not inlined: {error}"))))
 }
 
+struct SkillsCatalog {
+    skills: Vec<Value>,
+    by_uri: HashMap<String, Value>,
+    by_name: HashMap<String, Value>,
+    resources: Vec<Resource>,
+    contents: HashMap<String, (String, String)>,
+}
+
+impl SkillsCatalog {
+    fn from_value(payload: Value) -> Result<Self, String> {
+        let skills = payload
+            .get("skills")
+            .and_then(Value::as_array)
+            .ok_or("Missing skills array in MCP skills catalog")?
+            .clone();
+        let mut by_uri = HashMap::new();
+        let mut by_name = HashMap::new();
+        for skill in &skills {
+            if let Some(uri) = skill.get("uri").and_then(Value::as_str) {
+                by_uri.insert(uri.to_owned(), skill.clone());
+            }
+            if let Some(name) = skill.get("name").and_then(Value::as_str) {
+                by_name.insert(name.to_owned(), skill.clone());
+            }
+        }
+        let mut resources = Vec::new();
+        for item in payload
+            .get("resources")
+            .and_then(Value::as_array)
+            .ok_or("Missing resources array in MCP skills catalog")?
+        {
+            let uri = item
+                .get("uri")
+                .and_then(Value::as_str)
+                .ok_or("Missing resource uri")?;
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or("Missing resource name")?;
+            let mut raw = Resource::new(uri, name);
+            if let Some(description) = item.get("description").and_then(Value::as_str) {
+                raw.description = Some(description.to_owned());
+            }
+            if let Some(mime_type) = item.get("mimeType").and_then(Value::as_str) {
+                raw.mime_type = Some(mime_type.to_owned());
+            }
+            resources.push(raw);
+        }
+        let mut contents = HashMap::new();
+        for (uri, entry) in payload
+            .get("contents")
+            .and_then(Value::as_object)
+            .ok_or("Missing contents map in MCP skills catalog")?
+        {
+            let mime_type = entry
+                .get("mimeType")
+                .and_then(Value::as_str)
+                .unwrap_or("text/markdown")
+                .to_owned();
+            let text = entry
+                .get("text")
+                .and_then(Value::as_str)
+                .ok_or("Missing resource text")?
+                .to_owned();
+            contents.insert(uri.clone(), (mime_type, text));
+        }
+        Ok(Self {
+            skills,
+            by_uri,
+            by_name,
+            resources,
+            contents,
+        })
+    }
+
+    fn get_skill(&self, uri: &str) -> Option<&Value> {
+        if let Some(entry) = self.by_uri.get(uri) {
+            return Some(entry);
+        }
+        if let Some(rest) = uri.strip_prefix("skill://") {
+            let trimmed = rest.trim_end_matches('/');
+            if !trimmed.contains('/') && !trimmed.contains("..") {
+                return self.by_name.get(trimmed);
+            }
+        }
+        None
+    }
+}
+
 #[derive(Clone)]
 struct Server {
     tools: Vec<Tool>,
+    skills: Arc<SkillsCatalog>,
     gate: Arc<tokio::sync::Mutex<()>>,
 }
 #[derive(Deserialize)]
@@ -124,8 +216,17 @@ fn result(value: CommandResult) -> CallToolResult {
 }
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
-        let mut config = ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_instructions("Nodetto native CLI. All local file commands and options are available. Use nodetto_help with args [] for usage. Relative paths use the server working directory. Export binaries with --output. Tool results preserve exitCode, stdout and stderr; nonzero exit codes set isError. To look at a page, call nodetto_capture: it writes a PNG or JPG and returns its path; add --inline to also receive the image in the result.");
+        let mut extensions = ExtensionCapabilities::new();
+        let mut skills_settings = serde_json::Map::new();
+        skills_settings.insert("directoryRead".into(), Value::Bool(false));
+        extensions.insert(SKILLS_EXTENSION_ID.into(), skills_settings);
+        let capabilities = ServerCapabilities::builder()
+            .enable_tools()
+            .enable_resources()
+            .enable_extensions_with(extensions)
+            .build();
+        let mut config = ServerConfig::new(capabilities)
+            .with_instructions("Nodetto native CLI. All local file commands and options are available. Use nodetto_help with args [] for usage, or discover built-in Agent Skills via Skills over MCP (skills/list, skills/get, and skill:// resources). Relative paths use the server working directory. Export binaries with --output. Tool results preserve exitCode, stdout and stderr; nonzero exit codes set isError. To look at a page, call nodetto_capture: it writes a PNG or JPG and returns its path; add --inline to also receive the image in the result.");
         config.server_info.name = "nodetto-cli".into();
         config.server_info.version = env!("CARGO_PKG_VERSION").into();
         config
@@ -142,6 +243,68 @@ impl ServerHandler for Server {
             tools: self.tools.clone(),
             ..Default::default()
         })
+    }
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult {
+            resources: self.skills.resources.clone(),
+            ..Default::default()
+        })
+    }
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        let Some((mime_type, text)) = self.skills.contents.get(&request.uri) else {
+            return Err(ErrorData::resource_not_found(
+                format!("Unknown skill resource: {}", request.uri),
+                None,
+            ));
+        };
+        Ok(
+            ReadResourceResult::new(vec![ResourceContents::TextResourceContents {
+                uri: request.uri,
+                mime_type: Some(mime_type.clone()),
+                text: text.clone(),
+                meta: None,
+            }])
+            .into(),
+        )
+    }
+    async fn on_custom_request(
+        &self,
+        request: CustomRequest,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, ErrorData> {
+        match request.method.as_str() {
+            "skills/list" => Ok(CustomResult::new(json!({
+                "skills": self.skills.skills,
+                "resultType": "complete"
+            }))),
+            "skills/get" => {
+                let uri = request
+                    .params
+                    .as_ref()
+                    .and_then(|params| params.get("uri"))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ErrorData::invalid_params("Missing required parameter: uri", None)
+                    })?;
+                let skill = self.skills.get_skill(uri).ok_or_else(|| {
+                    ErrorData::invalid_params(format!("Unknown skill URI: {uri}"), None)
+                })?;
+                Ok(CustomResult::new(skill.clone()))
+            }
+            _ => Err(ErrorData::new(
+                ErrorCode::METHOD_NOT_FOUND,
+                format!("Method not found: {}", request.method),
+                None,
+            )),
+        }
     }
     async fn call_tool(
         &self,
@@ -195,7 +358,7 @@ impl ServerHandler for Server {
 }
 
 pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
-    let help = engine::help()?;
+    let (help, skills_payload) = engine::mcp_metadata()?;
     let mut tools = vec![
         tool(
             "nodetto_cli".into(),
@@ -217,8 +380,10 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             ));
         }
     }
+    let skills = Arc::new(SkillsCatalog::from_value(skills_payload)?);
     let server = Server {
         tools,
+        skills,
         gate: Arc::new(tokio::sync::Mutex::new(())),
     };
     server

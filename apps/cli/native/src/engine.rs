@@ -486,17 +486,33 @@ fn execute(ctx: &mut Context, args: Vec<String>) -> Result<CommandResult, String
     }
 }
 
+#[cfg(test)]
 pub fn help() -> Result<serde_json::Value, String> {
+    mcp_metadata().map(|(help, _)| help)
+}
+
+pub fn mcp_metadata() -> Result<(serde_json::Value, serde_json::Value), String> {
     let mut ctx = context(Input::Mcp(None), None)?;
-    let value = ctx
+    let help_val = ctx
         .global_object()
         .get(js_string!("nodettoHelp"), &mut ctx)
         .map_err(|e| e.to_string())?;
-    let text = value
+    let help_text = help_val
         .as_string()
         .ok_or("Missing diagram help")?
         .to_std_string_lossy();
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    let skills_val = ctx
+        .global_object()
+        .get(js_string!("nodettoSkills"), &mut ctx)
+        .map_err(|e| e.to_string())?;
+    let skills_text = skills_val
+        .as_string()
+        .ok_or("Missing MCP skills catalog")?
+        .to_std_string_lossy();
+    Ok((
+        serde_json::from_str(&help_text).map_err(|e| e.to_string())?,
+        serde_json::from_str(&skills_text).map_err(|e| e.to_string())?,
+    ))
 }
 
 #[cfg(test)]

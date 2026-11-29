@@ -38,7 +38,8 @@ Convert and check
   nodetto-cli cad check <doc>     Check 3D CAD history, profiles and tool bounds
   nodetto-cli breadboard ...      BOM, netlist, PCB Gerber and KiCad import
 MCP server
-  nodetto-cli mcp                 Serve all CLI operations over stdio
+  nodetto-cli mcp                 Serve all CLI operations and Skills over MCP (stdio)
+  nodetto-cli skills [subcmd]     List Agent Skills or print skill prompts
   nodetto-cli authorize [folder]  Grant project-folder access for the Store CLI
 Global --quiet suppresses warning lines. Run "nodetto-cli help <command>" or "nodetto-cli <command> --help" for details.
 AI loop: inspect -> shapes/types -> edit --snapshot -> capture (look at the picture) -> diff <snapshot> <doc> later; the app shows and merges the edits live.`;
@@ -193,6 +194,31 @@ Example:
         column email varchar(320) not-null
 
 ${EXIT_CODES}`,
+
+  skills: `Usage: nodetto-cli skills [list|show|prompt] [<name>...] [options]
+
+List built-in Agent Skills or display skill prompts loaded from apps/cli/skills/.
+The same skill files and SHA-256 manifests are served via Skills over MCP
+(io.modelcontextprotocol/skills, SEP-2640).
+
+Subcommands:
+  list                  List available skills (default when no subcommand is given)
+  show <name>           Print a skill's SKILL.md (or shorthand: nodetto-cli skills <name>)
+  prompt [<name>...]    Print ready-to-use skill prompt(s); omit names or pass --all for all skills
+
+Options:
+  --file <path>         With show/<name>, print a supporting file (e.g. references/edit-ops.md)
+  --body                Omit YAML frontmatter when printing SKILL.md
+  --all                 Include all skills when printing prompts
+  --format text|json    Output format (default: text)
+  --json                Shorthand for --format json
+  -h, --help            Show this help text
+
+Examples:
+  nodetto-cli skills
+  nodetto-cli skills nodetto-diagram-authoring
+  nodetto-cli skills show nodetto-diagram-authoring --file references/edit-ops.md
+  nodetto-cli skills prompt --all --body`,
 
   types: `Usage: nodetto-cli types [<type>] [--kind <page kind>] [--format text|json]
 

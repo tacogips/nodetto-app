@@ -57,6 +57,7 @@ import {
 import { pagesCommand } from "./pages-command.ts";
 import { inspectCommand } from "./inspect-command.ts";
 import { typesCommand } from "./types-command.ts";
+import { skillsCommand } from "./skills-command.ts";
 import { shapesCommand } from "./shapes-command.ts";
 import { drawCommand } from "./draw-command.ts";
 import { editCommand } from "./edit-command.ts";
@@ -1151,6 +1152,8 @@ function dispatchCli(
       return tableCommand(io, rest);
     case "types":
       return typesCommand(io, rest);
+    case "skills":
+      return skillsCommand(rest);
     case "shapes":
       return shapesCommand(io, rest);
     case "draw":

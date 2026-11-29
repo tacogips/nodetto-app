@@ -1,7 +1,11 @@
 import { Buffer } from "node:buffer";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import type { ContentBlock } from "@modelcontextprotocol/sdk/types.js";
+import {
+  type ContentBlock,
+  ErrorCode,
+  McpError,
+} from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { runCliAsync } from "./cli.ts";
 import { type CommandIo, type CommandResult, fail } from "./commands.ts";
@@ -11,6 +15,25 @@ import {
   MCP_INLINE_MAX_BYTES,
   wantsInlineImage,
 } from "./mcp-image.ts";
+import {
+  getMcpSkill,
+  listMcpSkillResources,
+  listMcpSkills,
+  readMcpSkillResource,
+  SKILLS_EXTENSION_ID,
+} from "./mcp-skills.ts";
+
+const SkillsListRequestSchema = z.object({
+  method: z.literal("skills/list"),
+  params: z.object({}).passthrough().optional(),
+});
+
+const SkillsGetRequestSchema = z.object({
+  method: z.literal("skills/get"),
+  params: z.object({
+    uri: z.string(),
+  }),
+});
 
 const inputSchema = {
   args: z
@@ -63,8 +86,14 @@ export function createMcpServer(
   const server = new McpServer(
     { name: "nodetto-cli", version },
     {
+      capabilities: {
+        resources: {},
+        extensions: {
+          [SKILLS_EXTENSION_ID]: { directoryRead: false },
+        },
+      },
       instructions:
-        "Use nodetto_help for CLI usage. Tools operate on local files with the server process's permissions; relative paths use its working directory. Pass each argument as a separate array item. Results preserve CLI stdout, stderr and exitCode (including check/drift and strict warnings). Use stdin for edit --ops -. Export writes binary files through --output. To look at a page, call nodetto_capture: it writes a PNG or JPG and returns its path; add --inline to also receive the image in the result.",
+        "Use nodetto_help for CLI usage, or discover built-in Agent Skills via Skills over MCP (skills/list, skills/get, and skill:// resources). Tools operate on local files with the server process's permissions; relative paths use its working directory. Pass each argument as a separate array item. Results preserve CLI stdout, stderr and exitCode (including check/drift and strict warnings). Use stdin for edit --ops -. Export writes binary files through --output. To look at a page, call nodetto_capture: it writes a PNG or JPG and returns its path; add --inline to also receive the image in the result.",
     },
   );
   const execute = async (args: string[], stdin?: string) => {
@@ -177,6 +206,43 @@ export function createMcpServer(
     },
     ({ args, stdin }) => execute(["help", ...args], stdin),
   );
+
+  for (const resource of listMcpSkillResources()) {
+    server.registerResource(
+      resource.name,
+      resource.uri,
+      {
+        description: resource.description,
+        mimeType: resource.mimeType,
+      },
+      async (uri) => {
+        const content = readMcpSkillResource(uri.href);
+        if (!content) {
+          throw new McpError(
+            ErrorCode.InvalidParams,
+            `Unknown skill resource: ${uri.href}`,
+          );
+        }
+        return {
+          contents: [content],
+        };
+      },
+    );
+  }
+
+  server.server.setRequestHandler(SkillsListRequestSchema, () => ({
+    ...listMcpSkills(),
+  }));
+  server.server.setRequestHandler(SkillsGetRequestSchema, (request) => {
+    const skill = getMcpSkill(request.params.uri);
+    if (!skill) {
+      throw new McpError(
+        ErrorCode.InvalidParams,
+        `Unknown skill URI: ${request.params.uri}`,
+      );
+    }
+    return { ...skill };
+  });
   return server;
 }
 

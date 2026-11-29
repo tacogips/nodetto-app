@@ -10,6 +10,7 @@ import { bundleCommand } from "./bundle-command.ts";
 import { desktopOpenLink } from "./open-link.ts";
 import { pdfLayout, buildPdfTextLayer, nativePdfSpec } from "@nodetto/core";
 import { COMMAND_HELP, OVERVIEW } from "./help.ts";
+import { serializeMcpSkillsPayload } from "./mcp-skills.ts";
 
 declare const native: {
   path(path: string): string;
@@ -230,6 +231,7 @@ const renderSolid: NonNullable<CaptureBackend["renderSolid"]> = (
 // JSON at this boundary keeps interpreter handles local to each Rust invocation.
 Object.assign(globalThis, {
   nodettoHelp: JSON.stringify({ overview: OVERVIEW, commands: COMMAND_HELP }),
+  nodettoSkills: serializeMcpSkillsPayload(),
   nodettoRun: async (input: string, version: string) => {
     const extracted = extractQuiet(JSON.parse(input) as string[]);
     const args = extracted.args;

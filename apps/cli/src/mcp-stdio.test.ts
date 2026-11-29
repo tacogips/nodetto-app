@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -6,9 +7,11 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { parseDocument } from "@nodetto/io";
 import type { CommandResult } from "./commands.ts";
 import { COMMAND_HELP } from "./help.ts";
+import { SKILLS_EXTENSION_ID } from "./mcp-skills.ts";
 
 const launches = [
   {
@@ -216,6 +219,72 @@ for (const launch of launches) {
       child.kill();
     }
   }, 10000);
+  test(`MCP stdio ${launch.name} exposes Skills over MCP (SEP-2640) and skill:// resources`, async () => {
+    const transport = new StdioClientTransport({
+      command: launch.command,
+      args: launch.args,
+      stderr: "pipe",
+    });
+    const client = new Client({ name: "skills-stdio-test", version: "1" });
+    try {
+      await client.connect(transport);
+      const capabilities = client.getServerCapabilities();
+      expect(capabilities?.resources).toBeDefined();
+      expect(capabilities?.extensions?.[SKILLS_EXTENSION_ID]).toEqual({
+        directoryRead: false,
+      });
+
+      const listSchema = z.object({
+        skills: z.array(
+          z.object({
+            uri: z.string(),
+            name: z.string(),
+            description: z.string(),
+            files: z.array(
+              z.object({
+                uri: z.string(),
+                size: z.number().int(),
+                sha256: z.string(),
+              }),
+            ),
+          }),
+        ),
+        resultType: z.literal("complete"),
+      });
+      const listed = await client.request(
+        { method: "skills/list", params: {} },
+        listSchema,
+      );
+      expect(listed.skills.length).toBeGreaterThanOrEqual(5);
+      const skill = listed.skills.find(
+        (entry) => entry.name === "nodetto-diagram-authoring",
+      );
+      expect(skill).toBeDefined();
+      if (!skill) return;
+
+      const got = await client.request(
+        { method: "skills/get", params: { uri: skill.uri } },
+        z.object({ uri: z.string(), name: z.string() }),
+      );
+      expect(got.uri).toBe(skill.uri);
+
+      const { resources } = await client.listResources();
+      for (const file of skill.files) {
+        expect(resources.some((r) => r.uri === file.uri)).toBe(true);
+        const read = await client.readResource({ uri: file.uri });
+        const item = read.contents[0];
+        expect(item && "text" in item).toBe(true);
+        if (!item || !("text" in item)) continue;
+        const bytes = Buffer.from(item.text, "utf8");
+        expect(bytes.byteLength).toBe(file.size);
+        expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+          file.sha256,
+        );
+      }
+    } finally {
+      await client.close();
+    }
+  }, 30000);
 }
 
 test("MCP startup help and invalid options return promptly without starting a server", () => {
