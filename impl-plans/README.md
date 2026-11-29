@@ -940,3 +940,45 @@ were not run in session 959. The dispatch manifests `fv-s942-dispatch.json`
 and `fv-s959-dispatch.json` stay in `active/` with their pre-archive
 `planPath` values; s959 was the final dispatch, and neither may be
 dispatched again.
+
+### Nodetto.Freehand formal verification (fv-freehand-s990)
+
+The `Nodetto.Freehand` Lean 4 model, 24 theorem proofs, deterministic
+conformance vectors (`formal/vectors/freehand.json`), audit registration,
+TypeScript conformance test suite (`packages/core/src/freehand/freehand.formal.test.ts`),
+finding D8 fix (`joinSketchPointRuns` in `packages/core/src/freehand/eraser.ts`
+with regression test in `packages/core/src/freehand/eraser.test.ts`), umbrella
+import (`formal/Nodetto.lean`), and documentation (`docs/formal.md`) are
+implemented on `feat/freehand-mode` (issue reference
+`FH-DESIGN-001 (continuation of session-988; workflow gemini-neon-terra-design-and-implement-review-loop-session-990)`;
+design: `design-docs/specs/design-formal-verification.md` Section 6.10;
+user documentation: `docs/formal.md`). Option A scopes the zero-open-statement
+gate strictly to `Nodetto.Freehand` (24 required, 0 open), retaining the 3
+pre-existing baseline open statements in `Nmesh` and `Overlap` unchanged
+(workspace totals: `required 99, open 3`). Evidence is under
+`tmp/fv-freehand-s990/<planId>/` and `tmp/fv-freehand-s990/reconcile-wave-004/`;
+progress logs remain in `progress/`.
+
+| Plan | Scope |
+| --- | --- |
+| [freehand-model](completed/freehand-model.md) | `Nodetto.Freehand.Model`, `Nodetto.Freehand.Vectors`, `Nodetto.Freehand` root, and `vectors-freehand` Lake executable |
+| [freehand-vectors-audit](completed/freehand-vectors-audit.md) | `formal/scripts/audit.ts` registration for `Freehand` and generated `formal/vectors/freehand.json` |
+| [freehand-proofs](completed/freehand-proofs.md) | `Nodetto.Freehand.Theorems` proving all 24 required `Nodetto.Freehand` theorems |
+| [freehand-conformance](completed/freehand-conformance.md) | Finding D8 `joinSketchPointRuns` extraction/regression and `packages/core/src/freehand/freehand.formal.test.ts` conformance suite |
+| [freehand-docs](completed/freehand-docs.md) | `formal/Nodetto.lean` umbrella import and `docs/formal.md` theorems, B9/B10, D8, and out-of-model documentation |
+
+Integration gates (session 990, wave 004): `mise run prove` exited 0 with
+`audit: ok` (24 Freehand required, 0 Freehand open; workspace totals
+`required 99, open 3`), `bun run typecheck` and `bun run lint` exited 0, and
+focused freehand tests (`freehand.formal.test.ts` and `eraser.test.ts`) passed
+(48 pass, 0 fail). Logs: `tmp/fv-freehand-s990/reconcile-wave-004/`.
+Pre-existing baseline failures outside session-990 scope
+(`apps/cli/src/ai-commands.test.ts:342` and
+`packages/ui-solid/src/viewer-actions.test.ts:72`) remain tracked. There is no
+browser E2E suite in this repository, and no UI files were modified.
+
+All five plans (`freehand-model.md`, `freehand-vectors-audit.md`,
+`freehand-proofs.md`, `freehand-conformance.md`, and `freehand-docs.md`) are
+archived to `completed/` by the workflow plan-archive node. The dispatch
+manifest `fv-freehand-s990-dispatch.json` stays in `active/` with its
+pre-archive `planPath` values and must not be dispatched again.

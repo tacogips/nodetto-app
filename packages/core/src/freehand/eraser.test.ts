@@ -10,10 +10,28 @@ import { freehandGeometry } from "../shapes/freehand.ts";
 import { sketchViewBox } from "../shapes/sketch.ts";
 import {
   flattenStrokeWithPressure,
+  joinSketchPointRuns,
   phasePreservedDashOffset,
   planEraseSegment,
   splitRunByEraser,
 } from "./eraser.ts";
+
+describe("joinSketchPointRuns", () => {
+  test("ignores empty runs and strips existing breaks", () => {
+    const a = { x: 1, y: 2, break: true };
+    const b = { x: 3, y: 4, break: true };
+    expect(joinSketchPointRuns([[], [a, b]])).toEqual([
+      { x: 1, y: 2 },
+      { x: 3, y: 4 },
+    ]);
+    expect(joinSketchPointRuns([[], [a, b], [], [a, b], []])).toEqual([
+      { x: 1, y: 2 },
+      { x: 3, y: 4 },
+      { x: 1, y: 2, break: true },
+      { x: 3, y: 4 },
+    ]);
+  });
+});
 
 describe("flattenStrokeWithPressure", () => {
   test("interpolates pressure along a subdivided cubic", () => {

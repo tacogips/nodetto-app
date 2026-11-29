@@ -69,4 +69,4 @@ Record pre/post `git hash-object` for each edited file, all verification command
 
 ## Implementation status
 
-Pending.
+Implemented; focused verification passed. Review and dependent plans remain pending.

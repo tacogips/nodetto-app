@@ -64,4 +64,4 @@ Record pre/post `git hash-object` for each edited file, verification exit codes,
 
 ## Implementation status
 
-Pending.
+Implementation complete: D8 extraction and regression and all seven vector groups are covered, including real editor erase fixtures. Focused tests, Biome, and focused strict typecheck pass. Formal review and integration remain downstream.

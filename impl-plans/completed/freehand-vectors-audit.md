@@ -61,4 +61,4 @@ Record pre/post `git hash-object` for `formal/scripts/audit.ts` and `formal/vect
 
 ## Implementation status
 
-Pending.
+Implemented: Freehand audit registration and deterministic vectors generated. All focused verification gates passed; formal review remains downstream. See `impl-plans/progress/freehand-vectors-audit.md`.

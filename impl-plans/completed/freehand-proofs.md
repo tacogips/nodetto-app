@@ -61,4 +61,4 @@ Record pre/post `git hash-object` for each edited file, verification exit codes,
 
 ## Implementation status
 
-Pending.
+Implementation complete: all 24 theorems are proved and imported; the focused build and theorem audit pass. Formal review and downstream integration remain pending. See `impl-plans/progress/freehand-proofs.md` for evidence.

@@ -1441,6 +1441,25 @@ function stripBreak(point: SketchPoint): SketchPoint {
   return rest;
 }
 
+export function joinSketchPointRuns(
+  runs: readonly (readonly SketchPoint[])[],
+): SketchPoint[] {
+  const joined: SketchPoint[] = [];
+  for (const run of runs) {
+    for (const [index, point] of run.entries()) {
+      const clean = stripBreak(point);
+      joined.push(
+        index === 0 && joined.length === 0
+          ? clean
+          : index === 0
+            ? { ...clean, break: true }
+            : clean,
+      );
+    }
+  }
+  return joined;
+}
+
 function planSketchElement(
   element: Element,
   box: Box,
@@ -1530,22 +1549,7 @@ function planSketchElement(
     }
     changed = true;
     if (!survivingRuns.length) continue;
-    const joined: SketchPoint[] = [];
-    for (let i = 0; i < survivingRuns.length; i++) {
-      const run = survivingRuns[i];
-      if (!run || !run.length) continue;
-      for (let j = 0; j < run.length; j++) {
-        const pt = run[j];
-        if (!pt) continue;
-        if (j === 0) {
-          joined.push(
-            i === 0 ? stripBreak(pt) : { ...stripBreak(pt), break: true },
-          );
-        } else {
-          joined.push(stripBreak(pt));
-        }
-      }
-    }
+    const joined = joinSketchPointRuns(survivingRuns);
     if (joined.length) {
       nextStrokes.push({
         ...stroke,

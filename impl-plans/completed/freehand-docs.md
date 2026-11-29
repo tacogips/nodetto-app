@@ -62,4 +62,4 @@ Record pre/post `git hash-object` for `formal/Nodetto.lean` and `docs/formal.md`
 
 ## Implementation status
 
-Pending.
+Implemented and focused verification passed. Formal review and workspace integration remain downstream.
