@@ -119,6 +119,7 @@ not proofs.
 | B6 | Overlap: box bounds are integers (sketch grid values in nanometres, at most `Number.MAX_SAFE_INTEGER / 2`), so every comparison is exact. |
 | B7 | Sorting: `Array.prototype.sort` with a comparator that is a strict total order returns the unique sorted order, which the model computes with its own sort and the same comparator. |
 | B8 | Undo store model: an element is reduced to its id and one integer value (`visual.x`). Only the failures that depend on presence are modelled (create of an existing id, update of a missing id); element validation, references, cascades and pages are outside the model and the conformance test uses elements for which they are inert. |
+| B9 | Floorplan: runtime numeric domains are bounded separately per quantity so every intermediate value stays strictly within JavaScript's exact safe integer range (`Number.MAX_SAFE_INTEGER = 2^53 - 1`): (1) point coordinates `PointMm` are integers in `[-1_000_000, 1_000_000]` mm, giving `|dx|, |dy| <= 2_000_000` and `dx^2 + dy^2 <= 8 * 10^12 < 2^43`; (2) derived wall lengths `wallLengthMm` lie in `[0, 2_828_427]` mm (for opposite extrema `(-1_000_000, -1_000_000)` to `(1_000_000, 1_000_000)`), where IEEE-754 `Math.floor(Math.sqrt(dx^2 + dy^2))` equals Lean `Nat.sqrt` bit-for-bit; (3) opening `offsetMm` is an integer in `[-10_000_000, 10_000_000]` mm and `widthMm` is an integer in `[1, 100_000]` mm in valid IR documents (with non-positive widths down to `-100_000` also exercised in helper tests), so interval endpoints `offsetMm + widthMm` stay within `±10_100_000` and all clamping/merging comparisons are exact; (4) `mmToCanvasCenti` accepts production-valid scale ratios in `[1, 10_000]` (plus intentionally invalid non-positive helper ratios `<= 0` returning `0`) and `mm` up to `±10_000_000`, so `|mm * 400| <= 4 * 10^9 < 2^32` and `Math.floor((mm * 400) / ratio)` equals `Int.fdiv (mm * 400) ratio` across all signs; (5) room polygons hold at most `512` vertices in `[-1_000_000, 1_000_000]` mm, so each cross-product term satisfies `|x_i * y_j - x_j * y_i| <= 2 * 10^12` and the 512-term aggregate shoelace sum stays within `±1.024 * 10^15 < 2^53 - 1` with zero precision loss. TypeScript string prefix checks (`startsWith`) match Lean `hasPrefix` on ASCII element type prefixes (`"floorplan."`, `"cad."`). |
 
 ## 4. Module list
 
@@ -132,6 +133,8 @@ not proofs.
 | `Nodetto.Undo` | `undo.json` | `vectors-undo` | `packages/core/src/history.ts`, `packages/core/src/commands.ts` (`applyCommands`) | `packages/core/src/history.formal.test.ts` |
 | `Nodetto.Merge` | `merge.json` | `vectors-merge` | `packages/core/src/document-merge.ts` (`mergeValue`, `mergeById`) | `packages/core/src/document-merge.formal.test.ts` |
 | `Nodetto.Overlap` | `overlap.json` | `vectors-overlap` | `packages/core/src/cad/loops.ts` (`overlappingPairs`) | `packages/core/src/cad/loops.formal.test.ts` |
+| `Nodetto.CadEnclosure` | `cad-enclosure.json` | `vectors-cad-enclosure` | `packages/ir/src/page-content.ts`, `packages/core/src/cad/enclosure.ts` | `packages/core/src/cad/enclosure.formal.test.ts` |
+| `Nodetto.Floorplan` | `floorplan.json` | `vectors-floorplan` | `packages/ir/src/{types,page-content,floorplan}.ts`, `packages/core/src/floorplan/{scale,openings,room,lint}.ts` | `packages/core/src/floorplan/floorplan.formal.test.ts` |
 
 `Nodetto.ZOrder` imports `Nodetto.Fractional` (key generation). No other
 module imports another.
@@ -1167,6 +1170,165 @@ theorem pcb_enclosure_vertical_stack (inp : PcbEnclosureInput) (d : PcbEnclosure
     d.baseOffsetZ + inp.floorThickness + inp.standoffHeight = 0
 ```
 
+### 6.10 Architectural floor-plan mode (`design-floorplan.md`, `packages/ir/src/{types,page-content,floorplan}.ts`, `packages/core/src/floorplan/{scale,openings,room,lint}.ts`)
+
+`Nodetto.Floorplan` models dedicated `floorplan` page-mode & `cad3d` isolation,
+scale conversion (`mmToCanvasCenti`), wall-hosted opening clamping and sorted
+disjoint wall-cut intervals (`clampOpening`, `wallCutIntervals`), exact integer
+shoelace doubled-area (`shoelaceDoubled`), and architectural lint predicates for
+opening bounds and overlaps (`isOpeningOutOfBounds`, `hasOpeningOverlap`), on
+exact integers (B9). All 22 statements are required (zero open statements).
+
+Model:
+
+```text
+structure PointMm where
+  x : Int
+  y : Int
+structure OpeningInput where
+  offsetMm : Int
+  widthMm : Int
+structure IntervalMm where
+  startMm : Int
+  endMm : Int
+
+def hasPrefix (pfx s : String) : Bool := pfx.toList.isPrefixOf s.toList
+def isFloorplanType (elemType : String) : Bool := hasPrefix "floorplan." elemType
+def isCadType (elemType : String) : Bool := hasPrefix "cad." elemType
+def pageAccepts (kind elemType : String) (isResource : Bool) : Bool :=
+  if isCadType elemType then kind == "cad3d"
+  else if kind != "cad3d" then true
+  else isResource
+def pageModeOf (kind : String) (mode : Option String) : Option String
+
+def mmToCanvasCenti (mm ratio : Int) : Int :=
+  if ratio ≤ 0 then 0 else Int.fdiv (mm * 400) ratio
+
+def clampOpening (wallLengthMm : Int) (op : OpeningInput) : Option IntervalMm
+def intervalLe (a b : IntervalMm) : Bool :=
+  a.startMm < b.startMm || (a.startMm == b.startMm && a.endMm ≤ b.endMm)
+def insertInterval (x : IntervalMm) : List IntervalMm → List IntervalMm
+def sortIntervals : List IntervalMm → List IntervalMm
+def mergeSortedIntervals : List IntervalMm → List IntervalMm
+def wallCutIntervals (wallLengthMm : Int) (openings : List OpeningInput) : List IntervalMm :=
+  mergeSortedIntervals (sortIntervals (openings.filterMap (clampOpening wallLengthMm)))
+
+def cross2 (p q : PointMm) : Int := p.x * q.y - q.x * p.y
+def shoelaceLoop (first : PointMm) : PointMm → List PointMm → Int
+def shoelaceDoubled : List PointMm → Int
+def translatePoint (dx dy : Int) (p : PointMm) : PointMm := { x := p.x + dx, y := p.y + dy }
+def translatePolygon (dx dy : Int) (pts : List PointMm) : List PointMm :=
+  pts.map (translatePoint dx dy)
+def rectPolygon (x0 y0 w h : Int) : List PointMm :=
+  [{ x := x0, y := y0 }, { x := x0 + w, y := y0 }, { x := x0 + w, y := y0 + h }, { x := x0, y := y0 + h }]
+
+def isOpeningOutOfBounds (wallLengthMm : Int) (op : OpeningInput) : Bool :=
+  wallLengthMm ≤ 0 || op.offsetMm < 0 || op.widthMm ≤ 0 || op.offsetMm + op.widthMm > wallLengthMm
+def intervalsOverlap (a b : IntervalMm) : Bool :=
+  a.startMm < b.endMm && b.startMm < a.endMm
+def openingToInterval (op : OpeningInput) : Option IntervalMm :=
+  if op.widthMm ≤ 0 then none
+  else some { startMm := op.offsetMm, endMm := op.offsetMm + op.widthMm }
+def hasSortedOverlap : List IntervalMm → Bool
+def hasOpeningOverlap (openings : List OpeningInput) : Bool :=
+  hasSortedOverlap (sortIntervals (openings.filterMap openingToInterval))
+```
+
+Binding predicates:
+
+```text
+def StrictlyDisjointSorted : List IntervalMm → Prop
+  | [] => True
+  | [_] => True
+  | a :: b :: rest => a.endMm < b.startMm ∧ StrictlyDisjointSorted (b :: rest)
+
+def PairwiseDisjoint : List IntervalMm → Prop
+  | [] => True
+  | a :: rest => (∀ b ∈ rest, intervalsOverlap a b = false) ∧ PairwiseDisjoint rest
+```
+
+```lean Nodetto.Floorplan
+theorem floorplan_page_mode (mode : Option String) :
+    pageModeOf "floorplan" mode = some "floorplan"
+
+theorem floorplan_distinct_from_architecture :
+    pageModeOf "architecture" none ≠ some "floorplan"
+
+theorem floorplan_type_not_cad (elemType : String)
+    (hfp : isFloorplanType elemType = true) :
+    isCadType elemType = false
+
+theorem cad3d_rejects_floorplan (elemType : String)
+    (hfp : isFloorplanType elemType = true) :
+    pageAccepts "cad3d" elemType false = false
+
+theorem floorplan_rejects_cad (elemType : String) (isResource : Bool)
+    (hcad : isCadType elemType = true) :
+    pageAccepts "floorplan" elemType isResource = false
+
+theorem floorplan_accepts_floorplan (elemType : String) (isResource : Bool)
+    (hfp : isFloorplanType elemType = true) :
+    pageAccepts "floorplan" elemType isResource = true
+
+theorem mmToCanvasCenti_zero (ratio : Int) :
+    mmToCanvasCenti 0 ratio = 0
+
+theorem mmToCanvasCenti_mono_mm (mm1 mm2 ratio : Int)
+    (hr : 0 < ratio) (hle : mm1 ≤ mm2) :
+    mmToCanvasCenti mm1 ratio ≤ mmToCanvasCenti mm2 ratio
+
+theorem mmToCanvasCenti_anti_ratio (mm r1 r2 : Int)
+    (hmm : 0 ≤ mm) (hr1 : 0 < r1) (hle : r1 ≤ r2) :
+    mmToCanvasCenti mm r2 ≤ mmToCanvasCenti mm r1
+
+theorem clampOpening_bounds (wallLengthMm : Int) (op : OpeningInput) (iv : IntervalMm)
+    (h : clampOpening wallLengthMm op = some iv) :
+    0 ≤ iv.startMm ∧ iv.startMm < iv.endMm ∧ iv.endMm ≤ wallLengthMm
+
+theorem clampOpening_width (wallLengthMm : Int) (op : OpeningInput) (iv : IntervalMm)
+    (h : clampOpening wallLengthMm op = some iv) :
+    iv.endMm - iv.startMm = min op.widthMm wallLengthMm
+
+theorem clampOpening_idempotent (wallLengthMm : Int) (op : OpeningInput) (iv : IntervalMm)
+    (h : clampOpening wallLengthMm op = some iv) :
+    clampOpening wallLengthMm { offsetMm := iv.startMm, widthMm := iv.endMm - iv.startMm } = some iv
+
+theorem wallCutIntervals_within_wall (wallLengthMm : Int) (openings : List OpeningInput) :
+    ∀ iv ∈ wallCutIntervals wallLengthMm openings,
+      0 ≤ iv.startMm ∧ iv.startMm < iv.endMm ∧ iv.endMm ≤ wallLengthMm
+
+theorem wallCutIntervals_disjoint_sorted (wallLengthMm : Int) (openings : List OpeningInput) :
+    StrictlyDisjointSorted (wallCutIntervals wallLengthMm openings)
+
+theorem shoelaceDoubled_translate (dx dy : Int) (pts : List PointMm) :
+    shoelaceDoubled (translatePolygon dx dy pts) = shoelaceDoubled pts
+
+theorem shoelaceDoubled_reverse (pts : List PointMm) :
+    shoelaceDoubled pts.reverse = -shoelaceDoubled pts
+
+theorem shoelaceDoubled_rect (x0 y0 w h : Int) :
+    shoelaceDoubled (rectPolygon x0 y0 w h) = 2 * w * h
+
+theorem shoelaceDoubled_lt_three (pts : List PointMm) (h : pts.length < 3) :
+    shoelaceDoubled pts = 0
+
+theorem opening_out_of_bounds_iff (wallLengthMm : Int) (op : OpeningInput) :
+    isOpeningOutOfBounds wallLengthMm op = false ↔
+      0 < wallLengthMm ∧ 0 ≤ op.offsetMm ∧ 0 < op.widthMm ∧ op.offsetMm + op.widthMm ≤ wallLengthMm
+
+theorem in_bounds_opening_unclamped (wallLengthMm : Int) (op : OpeningInput)
+    (hok : isOpeningOutOfBounds wallLengthMm op = false) :
+    clampOpening wallLengthMm op = some { startMm := op.offsetMm, endMm := op.offsetMm + op.widthMm }
+
+theorem hasOpeningOverlap_sound (openings : List OpeningInput)
+    (h : hasOpeningOverlap openings = false) :
+    PairwiseDisjoint (openings.filterMap openingToInterval)
+
+theorem hasOpeningOverlap_complete (openings : List OpeningInput)
+    (h : PairwiseDisjoint (openings.filterMap openingToInterval)) :
+    hasOpeningOverlap openings = false
+```
+
 ## 7. Vectors
 
 Each `lake exe vectors-<file>` prints one JSON document to stdout,
@@ -1226,6 +1388,8 @@ congruential generator in Lean; no clock, no IO randomness):
 | `undo.json` | `history` {limit, ops: [push e / begin / end / abort / undo / redo / clear]} -> per op {ran, undoSize, redoSize, batching}; `applyCommands` {store, commands} -> {store, undo} or error |
 | `merge.json` | `mergeValue` {base, ours, theirs} -> {value, conflict}; `mergeById` {base, ours, theirs} -> {records, conflicts: [[id, reason]]} |
 | `overlap.json` | `overlappingPairs` {boxes} -> {tree, visits}: `tree` is true exactly when the model takes `Branch.tree`, and `visits` is the ordered visit list. The sweep axis is not written, because the TypeScript interface does not expose it; it is checked through `visits`. The generator must include at least 20 axis-discriminating cases, where `sweep boxes .x` and `sweep boxes .y` give different visit sequences and the model takes the sweep branch: at least 5 where X wins strictly, at least 5 where Y wins strictly, and at least 5 ties (`alongX = alongY`, where X is chosen). The generator fails if it cannot produce them. |
+| `cad-enclosure.json` | `pageAccepts` {kind, type, isResource} -> bool; `computeShellSpec` {x0Nm, y0Nm, x1Nm, y1Nm, heightNm, wallThicknessNm, floorThicknessNm, cornerRadiusNm, openFace} -> spec or null; `computePcbEnclosureDims` {boardMinXNm, boardMinYNm, boardMaxXNm, boardMaxYNm, boardThicknessNm, clearanceNm, wallThicknessNm, floorThicknessNm, standoffHeightNm, componentHeadroomNm, cornerRadiusNm} -> dims or null |
+| `floorplan.json` | `pageAccepts` {kind, type, isResource} -> bool; `pageModeOf` {kind, mode} -> string or null; `mmToCanvasCenti` {mm, ratio} -> int; `clampOpening` {wallLengthMm, offsetMm, widthMm} -> {startMm, endMm} or null; `wallCutIntervals` {wallLengthMm, openings: [{offsetMm, widthMm}]} -> [{startMm, endMm}]; `shoelaceDoubled` {points: [{x, y}]} -> int; `isOpeningOutOfBounds` {wallLengthMm, offsetMm, widthMm} -> bool; `hasOpeningOverlap` {openings: [{offsetMm, widthMm}]} -> bool |
 
 Conformance tests (section 4 paths) read
 `formal/vectors/<file>.json` relative to `import.meta.url` with
@@ -1260,6 +1424,23 @@ implementation returns `out` for every case:
   sequence. The test does not re-implement the branch selector. A wrong axis
   choice fails on the axis-discriminating cases, and the crowded cases run
   the real tree branch.
+- Floorplan (`packages/core/src/floorplan/floorplan.formal.test.ts`): call the
+  real `pageAcceptsElementType`, `pageModeOf`, `mmToCanvasCenti`,
+  `clampOpening`, `wallCutIntervals`, `shoelaceDoubled`,
+  `isOpeningOutOfBounds`, and `hasOpeningOverlap` on every case in
+  `formal/vectors/floorplan.json` (at least 200 cases total and at least 20 per
+  function) and assert exact equality against `out.ok`. Boundary cases must
+  exercise the full B9 runtime extrema: `floorplan` vs `architecture` vs
+  `cad3d` page/type pairs; production-valid scale ratios (`1`, `20`, `50`,
+  `100`, `500`, `10_000`) with negative, zero, and large `mm` (up to
+  `±10_000_000`), plus intentionally invalid non-positive helper ratios (`0`,
+  `-50`) returning `0`; maximum derived wall length (`2_828_427` mm) and
+  zero/negative wall lengths; extreme opening offsets (`-10_000_000` and
+  `+10_000_000` mm), valid widths (`1`, `900`, `100_000`), and intentionally
+  invalid non-positive widths (`0`, `-100`); unsorted, touching, nested,
+  duplicate, and overlapping opening lists; and empty, 1-vertex, 2-vertex,
+  translated, reversed, concave, rectangular, and extrema-coordinate
+  (`±1_000_000` mm, multi-vertex) room polygons.
 
 These tests run in the ordinary `bun test` (and so in `mise run test`); they
 need only the committed JSON, not Lean.
