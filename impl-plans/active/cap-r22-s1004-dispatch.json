@@ -1,0 +1,189 @@
+{
+  "taskId": "cap-r22-s1004",
+  "workflowMode": "issue-resolution",
+  "workflowExecutionId": "gemini-neon-terra-design-and-implement-review-loop-session-1010",
+  "implementationBranch": "feat/cap-r22-m10-reconcile",
+  "baseBranch": "main",
+  "remote": "origin",
+  "originalHead": "de9e08475ce7c0ed218f093e2d389f365233baaf",
+  "designDocPaths": [
+    "design-docs/specs/design-ai-capture.md"
+  ],
+  "evidenceRoot": "tmp/cap-r22-s1004",
+  "reviewContext": {
+    "issueReference": "local:feat/ai-capture-m10@6280745..19c1dbf+backup:.nodetto-worktree-backup.ok4rv33l",
+    "userProblem": "Audit unmerged commits 6280745 and 19c1dbf on worktree /Users/taco/gits/tacogips/nodetto-app-capture-m10 (branch feat/ai-capture-m10) and untracked patches in /Users/taco/gits/tacogips/.nodetto-worktree-backup.ok4rv33l against origin/main (de9e084). Integrate only genuinely missing guards and test coverage onto main without regressing newer origin/main M10-M23 code or 14+ rounds of capture audit fixes.",
+    "requiredOutcomes": [
+      "MR-1 (crates/capture/src/interference.rs): Candidate::work returns u128 with weight.max(1); plan slices &candidates[..limit] and &candidates[..checked] and accumulates in u128 so total < candidates.len(), weight == 0, and budget == u64::MAX are total; analyse_scene_with guards threads <= 1.",
+      "MR-2 (crates/capture/src/lattice.rs): valid_request rejects NaN tolerance without rejecting hidden suffix IDs; sample_axis and sample_pair validate visible body IDs via valid_visible_bodies; AxisFold::cast clamps tolerance = request.tolerance.max(0.0); AxisFold::cast and sample_body_axis_with short-circuit op != Op::Union && current.is_empty() before scanning or charging BoundaryBudget.",
+      "MR-3 (crates/capture/tests/interference.rs and crates/capture/src/lattice.rs unit tests): add single_body_sampling_clips_material_to_the_request_bounds, plan_and_sample_axis_totality_guards, negative_tolerance_preserves_positive_overlap_bounds, encoded_capture_reports_analysis_without_changing_either_image_format (draw_interference = false), release-only two_hundred_bodies_sharing_a_twenty_thousand_point_loop_fit_the_time_budget (< 5,000 ms), and lattice::scan_tests empty-step constrained-budget tests.",
+      "All existing nodetto-capture debug and release tests, pixel digests (0x093f_f8ec_cdac_365b), prism_scan_control_pin (74_235_264), phase_allowances_carry_over_between_bodies_and_view_pairs, hidden_shared_cut_is_reported_without_interference, and overlay tests pass unchanged."
+    ],
+    "nonGoals": [
+      "Do not overwrite or regress origin/main M10-M23 implementations, wire JSON schemas, M17 interference overlay behavior, or audit-round 1-16 fixes.",
+      "Do not add AxisBody::index_steps 8x8 per-tile step indexing in lattice.rs (release_many_holes_budget already passes in 547 ms < 2,000 ms).",
+      "Do not apply any of the 19 backup .patch/.diff files from .nodetto-worktree-backup.ok4rv33l (all audited as already landed, superseded, or third-party build cache).",
+      "Do not edit crates/capture/src/lib.rs, report.rs, interval.rs, census.rs, crates/capture/tests/render.rs, overlay.rs, census.rs, TypeScript files, or impl-plans/active/capture-*.md.",
+      "Do not modify or delete /Users/taco/gits/tacogips/nodetto-app-capture-m10 or /Users/taco/gits/tacogips/.nodetto-worktree-backup.ok4rv33l."
+    ],
+    "constraints": [
+      "All cargo commands must run with CARGO_TERM_QUIET=true and per-plan CARGO_TARGET_DIR (target/cap-r22-p1, target/cap-r22-p2, target/cap-r22-p3).",
+      "Preserve #![forbid(unsafe_code)] and basic-arithmetic-only rules (+ - * /, sqrt; no trig, mul_add, powf, powi) in crates/capture.",
+      "Never put visible-only scene.bodies bounds checks inside valid_request; sample_body_axis_with must continue resolving hidden suffix body IDs.",
+      "Record git hash-object before and after edits, executed verification commands, exit codes, and complete log paths under tmp/cap-r22-s1004/<planId>/ in each plan's progress file under impl-plans/progress/. Never place *.test.ts under tmp/.",
+      "Workers edit only their owned writePaths and run no git commands that alter branches, worktrees, or commits."
+    ],
+    "designDecisionsAndRationale": [
+      {
+        "decision": "Extend design-docs/specs/design-ai-capture.md with Section 33 rather than creating a standalone spec.",
+        "rationale": "Keeps all capture design history and audit reconciliation unified in one source of truth."
+      },
+      {
+        "decision": "Separate shared valid_request (geometry + !tolerance.is_nan()) from visible-only valid_visible_bodies (CAP-R22-01).",
+        "rationale": "sample_body_axis_with calls valid_request before resolving hidden suffix IDs (scene.bodies.len() + index) used by census::resolve_hidden; visible-only checks in valid_request would break hiddenEmptiedByStep attribution."
+      },
+      {
+        "decision": "Clamp tolerance = request.tolerance.max(0.0) in AxisFold::cast (CAP-R22-02).",
+        "rationale": "Prevents negative tolerance from treating zero-length touching or clipped boundary intervals as hits that widen reported min/max bounds alongside a real positive overlap."
+      },
+      {
+        "decision": "Short-circuit op != Op::Union && current.is_empty() in AxisFold::cast and sample_body_axis_with (CAP-R22-03).",
+        "rationale": "Difference(empty, X) = empty and Intersection(empty, X) = empty; skipping preserves Boolean geometry and step liveness while avoiding unnecessary BoundaryBudget charges on empty rays."
+      },
+      {
+        "decision": "Omit 19c1dbf's AxisBody::index_steps 8x8 tile indexing and all 19 backup patches.",
+        "rationale": "release_many_holes_budget already passes in 547 ms (< 2,000 ms), and every backup patch is already landed, superseded by later audit rounds, or third-party build cache."
+      }
+    ],
+    "intentionalTradeoffs": [
+      "The 24M-ray 200-body release timing test is release-only (#[cfg_attr(debug_assertions, ignore = \"release only\")]) and sensitive to host load; up to three retries alone are allowed without relaxing the 5,000 ms budget.",
+      "encoded_capture_reports_analysis_without_changing_either_image_format clears options bit 1 (draw_interference = false) so it isolates the analyse toggle cleanly while crates/capture/tests/overlay.rs continues covering M17 hatching."
+    ],
+    "supportedEdgeCases": [
+      "plan called with total < candidates.len(), total > candidates.len(), weight == 0, huge weight with budget == u64::MAX, or non-finite/non-positive target_cell.",
+      "analyse_scene_with called with threads == 0 (executes single-threaded instead of dividing by zero).",
+      "sample_axis / sample_pair called with NaN tolerance or out-of-range visible body IDs; sample_body_axis_with called with valid hidden suffix IDs or out-of-range IDs beyond visible + hidden.",
+      "Negative tolerance on paired touching slabs and single-body clipped boundary slabs alongside a real positive overlap.",
+      "Empty-base rays encountering Difference/Intersection mesh tools under triangle_limit = 0 in both pair and census sampling."
+    ],
+    "outOfScopeEdgeCases": [
+      "Per-tile step indexing for bodies with > 8 steps in lattice.rs.",
+      "Changes to M17 interference overlay hatching or report JSON wire schema.",
+      "Deletion or cleanup of /Users/taco/gits/tacogips/nodetto-app-capture-m10 or /Users/taco/gits/tacogips/.nodetto-worktree-backup.ok4rv33l."
+    ],
+    "sourcePaths": [
+      "design-docs/specs/design-ai-capture.md",
+      "impl-plans/active/cap-r22-p1-interference-plan.md",
+      "impl-plans/active/cap-r22-p2-lattice-guards.md",
+      "impl-plans/active/cap-r22-p3-interference-tests.md",
+      "crates/capture/src/interference.rs",
+      "crates/capture/src/lattice.rs",
+      "crates/capture/tests/interference.rs"
+    ]
+  },
+  "waves": [
+    [
+      "cap-r22-p1-interference-plan",
+      "cap-r22-p2-lattice-guards"
+    ],
+    [
+      "cap-r22-p3-interference-tests"
+    ]
+  ],
+  "plans": [
+    {
+      "planId": "cap-r22-p1-interference-plan",
+      "planPath": "impl-plans/active/cap-r22-p1-interference-plan.md",
+      "progressPath": "impl-plans/progress/cap-r22-p1-interference-plan.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "crates/capture/src/interference.rs",
+        "impl-plans/progress/cap-r22-p1-interference-plan.md",
+        "tmp/cap-r22-s1004/cap-r22-p1-interference-plan",
+        "target/cap-r22-p1"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target/cap-r22-p1"
+      ],
+      "acceptanceCriteria": [
+        "Candidate::work returns u128 with weight.max(1); plan slices &candidates[..limit] / &candidates[..checked] and accumulates in u128; analyse_scene_with handles threads <= 1 without panicking.",
+        "All existing and new unit tests in crates/capture/src/interference.rs pass.",
+        "Scoped rustfmt --check, cargo clippy --lib -D warnings, and cargo test --lib interference:: all exit 0 with CARGO_TERM_QUIET=true and CARGO_TARGET_DIR=target/cap-r22-p1."
+      ],
+      "verification": [
+        "mkdir -p tmp/cap-r22-s1004/cap-r22-p1-interference-plan && rustfmt --edition 2021 --check crates/capture/src/interference.rs > tmp/cap-r22-s1004/cap-r22-p1-interference-plan/fmt.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p1 cargo clippy -p nodetto-capture --lib -- -D warnings > tmp/cap-r22-s1004/cap-r22-p1-interference-plan/clippy.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p1 cargo test -p nodetto-capture --lib interference:: > tmp/cap-r22-s1004/cap-r22-p1-interference-plan/test.log 2>&1"
+      ]
+    },
+    {
+      "planId": "cap-r22-p2-lattice-guards",
+      "planPath": "impl-plans/active/cap-r22-p2-lattice-guards.md",
+      "progressPath": "impl-plans/progress/cap-r22-p2-lattice-guards.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "crates/capture/src/lattice.rs",
+        "impl-plans/progress/cap-r22-p2-lattice-guards.md",
+        "tmp/cap-r22-s1004/cap-r22-p2-lattice-guards",
+        "target/cap-r22-p2"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target/cap-r22-p2"
+      ],
+      "acceptanceCriteria": [
+        "valid_request rejects NaN tolerance while preserving hidden suffix body IDs for sample_body_axis_with; sample_axis and sample_pair reject out-of-range visible body IDs with rays == 0.",
+        "AxisFold::cast clamps tolerance = request.tolerance.max(0.0) for both paired overlap and single-body accumulation.",
+        "Both AxisFold::cast and sample_body_axis_with short-circuit op != Op::Union && current.is_empty() before scanning or charging BoundaryBudget.",
+        "New lattice::scan_tests pair and census constrained-budget tests pass, existing lattice:: pins pass unchanged, and hidden_shared_cut_is_reported_without_interference passes unchanged."
+      ],
+      "verification": [
+        "mkdir -p tmp/cap-r22-s1004/cap-r22-p2-lattice-guards && rustfmt --edition 2021 --check crates/capture/src/lattice.rs > tmp/cap-r22-s1004/cap-r22-p2-lattice-guards/fmt.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p2 cargo clippy -p nodetto-capture --lib -- -D warnings > tmp/cap-r22-s1004/cap-r22-p2-lattice-guards/clippy.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p2 cargo test -p nodetto-capture --lib lattice:: > tmp/cap-r22-s1004/cap-r22-p2-lattice-guards/lattice-tests.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p2 cargo test -p nodetto-capture --lib phase_allowances_carry_over_between_bodies_and_view_pairs > tmp/cap-r22-s1004/cap-r22-p2-lattice-guards/phase-allowances.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p2 cargo test -p nodetto-capture --test census hidden_shared_cut_is_reported_without_interference -- --exact > tmp/cap-r22-s1004/cap-r22-p2-lattice-guards/census-hidden.log 2>&1"
+      ]
+    },
+    {
+      "planId": "cap-r22-p3-interference-tests",
+      "planPath": "impl-plans/active/cap-r22-p3-interference-tests.md",
+      "progressPath": "impl-plans/progress/cap-r22-p3-interference-tests.md",
+      "wave": 2,
+      "dependsOn": [
+        "cap-r22-p1-interference-plan",
+        "cap-r22-p2-lattice-guards"
+      ],
+      "writePaths": [
+        "crates/capture/tests/interference.rs",
+        "impl-plans/progress/cap-r22-p3-interference-tests.md",
+        "tmp/cap-r22-s1004/cap-r22-p3-interference-tests",
+        "target/cap-r22-p3"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target/cap-r22-p3"
+      ],
+      "acceptanceCriteria": [
+        "All five additive tests exist in crates/capture/tests/interference.rs with zero edits to existing tests.",
+        "Targeted debug tests (negative_tolerance_preserves_positive_overlap_bounds, encoded_capture_reports_analysis_without_changing_either_image_format, --test overlay, --test census hidden_shared_cut_is_reported_without_interference) and the full nodetto-capture debug test suite pass (0 failed).",
+        "Release --test interference (including two_hundred_bodies_sharing_a_twenty_thousand_point_loop_fit_the_time_budget under 5,000 ms and zero ignored tests) and release --test render pass (0 failed).",
+        "Scoped rustfmt --check and cargo clippy --all-targets -D warnings pass with zero warnings."
+      ],
+      "verification": [
+        "mkdir -p tmp/cap-r22-s1004/cap-r22-p3-interference-tests && rustfmt --edition 2021 --check crates/capture/tests/interference.rs > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/fmt.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo clippy -p nodetto-capture --all-targets -- -D warnings > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/clippy.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test -p nodetto-capture --test interference negative_tolerance_preserves_positive_overlap_bounds -- --exact > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/neg-tol.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test -p nodetto-capture --test interference encoded_capture_reports_analysis_without_changing_either_image_format -- --exact > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/encoded-toggle.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test -p nodetto-capture --test overlay > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/overlay.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test -p nodetto-capture --test census hidden_shared_cut_is_reported_without_interference -- --exact > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/census-hidden.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test -p nodetto-capture > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/debug-all.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test --release -p nodetto-capture --test interference -- --nocapture > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/release-interference.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test --release -p nodetto-capture --test render > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/release-render.log 2>&1"
+      ]
+    }
+  ]
+}

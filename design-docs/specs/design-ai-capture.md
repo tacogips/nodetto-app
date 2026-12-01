@@ -59,6 +59,13 @@ Revision 21 (audit round 16 of `0a35708..3a00fb8`, 3 medium findings) is
 section 32; it fits sketch-only CAD pages to their visible sketch lines,
 skips the even-depth search for whole CAD profiles, and charges and caches
 all-depth-zero capture profiles. Section 32 wins over earlier sections.
+Revision 22 (reconciliation audit of unmerged `feat/ai-capture-m10`
+commits `6280745` and `19c1dbf` plus `/Users/taco/gits/tacogips/.nodetto-worktree-backup.ok4rv33l`
+against `main` at `de9e084`) is section 33; it classifies every hunk and
+backup patch, confirms zero backup patches are unmerged, and records the
+narrow totality guards, empty-interval short-circuit, and regression tests
+to land on `main` without altering any existing capture output or audit
+round fix. Section 33 wins over earlier sections where applicable.
 
 Implementation status (revision 7): implemented (slice); every milestone accepted. Milestones M1 to M15, M17 to M20, M22, M23a to M23f and M16 (M16a, M16b, M16c) are accepted by their per-plan reviews and the targeted gates of section 8.5. Full
 repository verification (`mise run verify`, browser tests, the whole
@@ -10454,3 +10461,252 @@ checked and never regenerated. A final check confirms that no
 - Not measured: Boa elapsed time, native rendering and image bytes,
   desktop frame time, Tauri IPC and MCP delivery, and cross-platform byte
   determinism.
+
+## 33. Revision 22: reconciliation of unmerged M10 worktree and backup artifacts
+
+Source: audit of unmerged worktree `/Users/taco/gits/tacogips/nodetto-app-capture-m10`
+(branch `feat/ai-capture-m10`, commits `6280745` and `19c1dbf` branched from
+`700fbc4`) and hidden backup directory
+`/Users/taco/gits/tacogips/.nodetto-worktree-backup.ok4rv33l` against
+`origin/main` at `de9e084`.
+
+Context: `origin/main` already contains an independent M10 implementation
+(`be8fa5d`), the revision-4 repair (`3436c6d`, which explicitly consulted
+`6280745` and `19c1dbf` as reference; see CAP-R4-01, CAP-R4-02 and
+`impl-plans/active/capture-10-interference.md:6-8`), M11–M23 wiring, and
+14+ rounds of capture audit fixes through `c6cebb6`/`de9e084`. This
+section records the exhaustive hunk and backup-patch classification and
+specifies only the genuinely missing guards and test coverage to integrate
+on `main`.
+
+### 33.1 Diff audit of `700fbc4..19c1dbf` against `de9e084`
+
+| File in `6280745` / `19c1dbf` | Classification | Evidence against `de9e084` |
+| --- | --- | --- |
+| `crates/capture/src/lib.rs` | Superseded by `main` | `pub mod interference` and `pub mod lattice` exist; `pub use raster::render_rgb` orchestrates raster, overlay, census and interference together in `raster.rs:840-925`. |
+| `crates/capture/src/report.rs` | Superseded by `main` | `display_cell` (`report.rs:172-185`) rounds cell conservatively with exact-float protection and non-finite guards; wire format adds `cappedCount`, `budget`, `cappedWithoutHit`, `incomplete` and `hiddenEmptiedByStep`. |
+| `crates/capture/src/interference.rs` | Mostly superseded; **narrow guards missing (MR-1)** | Sweep-and-prune `collect_candidates`, `ViewCache`, triangle ceilings, `capped_without_hit`, `incomplete`, and `add_view_pairs_with` supersede `19c1dbf`. Missing from `main`: (1) `plan` loops forever or over-counts when a caller passes `total < candidates.len()` (`interference.rs:191-203` iterates all `candidates` instead of `&candidates[..checked]`); (2) `Candidate::work` (`:24-26`) and `plan` (`:183, 198`) omit `.max(1)` on `weight` (unlike `sample` at `:266`) and accumulate in saturating `u64` (allowing false-pass when `budget == u64::MAX`) instead of `u128` as in `19c1dbf:25-27, 91, 103-107`; (3) `analyse_scene_with` (`:354`) checks `threads == 1` rather than `threads <= 1`. |
+| `crates/capture/src/lattice.rs` | Mostly superseded; **narrow guards missing (MR-2)** | Shared lazy per-tool per-axis views exist as `ViewCache` (`tool_view.rs:169-194`, generalized to prisms and meshes); 3-row streamed level 0, small-loop reservation across axes, centre-witness retention, `BoundaryBudget`, and `sample_body_axis_with` supersede `19c1dbf`. Per-tile step indexing for `steps.len() > 8` is not needed because `release_many_holes_budget` already passes in 547 ms against its 2,000 ms budget. Missing from `main`: (1) `valid_request` (`lattice.rs:681-689`) does not reject `NaN` tolerance, and visible samplers (`sample_axis` / `sample_pair`) do not reject out-of-range `request.bodies.0` / `request.bodies.1` before casting level-0 rays (unlike `19c1dbf:504` and census `sample_body_axis_with:786-793`, which must continue resolving both visible and hidden suffix IDs); (2) `AxisFold::cast` (`lattice.rs:348-365`) does not clamp `request.tolerance.max(0.0)` as in `19c1dbf:526`, allowing negative tolerance to corrupt reported hit bounds by extending them across separate zero-length touching or clamped outside spans alongside a real positive overlap; (3) `AxisFold::cast` (`lattice.rs:315`) and `sample_body_axis_with` (`lattice.rs:841`) do not short-circuit `op != Op::Union && current.is_empty()` as in `19c1dbf:316`, charging unnecessary scan allowance on empty rays. |
+| `crates/capture/tests/interference.rs` | Mostly covered; **missing coverage (MR-3)** | 15 of 17 tests are covered or strengthened in `de9e084`, while `encoded_capture_reports_analysis_without_changing_either_image_format` (`19c1dbf:508`) is only **partially superseded**: M17 supersedes unconditional image equality when `draw_interference = true`, whereas toggling `analyse` with `draw_interference = false` (`scene.rs:331-336`) must still preserve PNG and JPEG bytes. Missing coverage: (1) explicit single-body sub-box clipping test (`single_body_sampling_clips_material_to_the_request_bounds`); (2) PNG/JPEG analysis-toggle byte equality with `draw_interference = false` (`encoded_capture_reports_analysis_without_changing_either_image_format`); (3) full 24M-ray 200-body 20,000-point loop test checking all 19,900 pairs (`shared_complex_tool_setup_stays_bounded` uses `budget_million_rays = 1`, checking only 1,302 pairs); (4) totality, negative-tolerance bounds, and short-circuit budget regression tests for MR-1 and MR-2. |
+| `crates/capture/tests/render.rs` | Superseded by `main` | Both Plate and reference assertions already carry full post-M11/M17/M18/M23 `Analysis` equality, overlay digest, reference blending, and open-mesh checks. |
+| `impl-plans/active/capture-00-overview.md` | Superseded by `main` | Revision 7 already marks M1–M23f and M16 `accepted`. Must not be reverted to Nov 22 status. |
+| `impl-plans/active/capture-10-interference.md` | Superseded by `main` | Revision 4 repair already cites `6280745` and `19c1dbf` as reference commits and records accepted progress. Must not be reverted. |
+
+### 33.2 Audit of `/Users/taco/gits/tacogips/.nodetto-worktree-backup.ok4rv33l`
+
+All 19 `.patch` and `.diff` files plus non-patch directories in the backup
+root were audited against `de9e084`. Zero files contain unmerged changes
+missing from `main`:
+
+- `nodetto-app-cad3d/tmp/cad3d/m5/upstream/manifold-3.5.5/cmake/patches/0001-clipper2-no-iostream.patch`:
+  upstream third-party Manifold CMake patch inside downloaded build cache; obsolete.
+- Five byte-identical copies (SHA-256 `a553b7e0f5df2e93829eed9e89fb1bf2a91fdc45beb968c5cc08f8f42fdd86cb`) of `capture-base-repair.patch` (`capture/design/base-repair.patch`, `capture/review-m01/applied.diff`, `capture/review-m01/upstream.diff`, `car1-d-pcb-page-kind/.../capture-base-repair.patch`, `car2-a5-charged-walk/.../capture-base-repair.patch`) and subset `capture/design/check-fix.patch`:
+  already tracked in `impl-plans/active/capture-base-repair.patch` and superseded by `75d239b` and `df30c0b` (`visitCadConstruction` in `packages/core/src/cad/check.ts`).
+- `nodetto-app-capture/tmp/capture/run/s887-draft/design-plan.patch`:
+  superseded M16 session-887 draft; replaced by session 889 (`3a4b6c1`, `57c14a2`, `d113fd6`) and revisions 8–21.
+- `nodetto-app-capture/tmp/audit/r3/g1-partial.patch`:
+  partial round-3 draft (`raster/reference.rs` witness tracking and 3 tests); superseded by `eef9988` and `cc2b2b1` (`raster/reference.rs` + full `production_touching_*` and `layers_*` suites in `raster/tests.rs`).
+- `nodetto-app-capture/tmp/car1-r1/car1-l-sketch-loops/self-check.diff`:
+  round-1 self-check for `packages/core/src/cad/loops.ts` and `loops.test.ts`; already landed (`3cd2401`) and refined through `6d8d2bd`.
+- `nodetto-app-capture/tmp/car2-r2b/car2-a1-rust-decoder/attempt-2/revision.diff`:
+  round-2 `as_chunks` refactor of `crates/capture/src/nmesh.rs`; already landed (`a964ad5`) and edge grouping further upgraded in round 12/13 (`cc2b2b1`).
+- `nodetto-app-capture/tmp/car2-r2b/reconcile-wave-007/repair.diff`:
+  round-2 `CaptureSceneOptions` typing fix in `cad-request.ts` and `scene-binary.test.ts`; already present on `main`.
+- `nodetto-app-capture/tmp/car3-r3/car3-g2-cad-history/baseline.patch`:
+  round-3 `cadGeometryWork` counters in `packages/core/src/cad/history.ts`; already present on `main` (`3f9ce78`).
+- `nodetto-app-capture/tmp/car3-r3b/car3-g1a-cast-flag/pre-format.diff`:
+  round-3 `surface_intervals -> bool` diff for `mesh.rs`, `prism.rs`, `tool_view.rs`; already landed (`eef9988`) and `mesh.rs` was subsequently upgraded in rounds 12–13 (`cc2b2b1`, `cube_surface_and_volume_casts_differ_only_at_ownership_ties`) so applying its old `mesh.rs` test would regress mesh contact ownership.
+- `nodetto-app-capture/tmp/car9-r9/car9-p2-scene-edge-index/pre-format.diff`:
+  round-9 `buildEdgeYIndex` + `forEachEdgeAtY` in `packages/core/src/capture/scene.ts` and `scene.test.ts`; already landed and superseded in round 10 (`73f73b8`) by ray-origin `crossingParity`.
+- `nodetto-app-capture/tmp/car9-r9/reconcile-wave-001/mcp.test.repair.diff`:
+  round-9 `sharedIo` fix in `apps/cli/src/mcp.test.ts`; already present on `main` (`73f73b8`).
+- `nodetto-app-capture/tmp/car10-r10/car10-p4-edge-index-ray-origin/self-check.diff`:
+  round-10 `crossingParity` in `edge-y-index.ts`, `loops.ts`, `loops.test.ts`; already present on `main` (`73f73b8`).
+- `nodetto-app-capture/tmp/car13-r13/reconcile-wave-001/mesh-rs-format.diff`:
+  round-13 rustfmt diff on `crates/capture/tests/mesh.rs`; already applied (`cc2b2b1`).
+- `nodetto-app-docpages/tmp/dps-s863/dps-17-wiring/author-diff.patch`:
+  reverse-applies cleanly (`git apply --check -R` exit 0) against `de9e084`; already 100% present in `main` (`c8d9615`).
+- Remaining backup contents (`apps/desktop/dist`, `apps/desktop/src-tauri/binaries`, `.riela/`, `tmp/*/review*/`, `tmp/*/reconcile*/`, `tmp/*/baseline*`): build outputs, session logs, and historical scratch probes; none are source changes to merge.
+
+### 33.3 Rules (changes to land on `main`)
+
+MR-1 `interference-plan-totality` (`crates/capture/src/interference.rs`).
+
+1. `Candidate::work(&self, cell: f64) -> u128` computes
+   `u128::from(lattice::level0_rays(self.min, self.max, cell)) * u128::from(self.weight.max(1))`.
+2. `plan(candidates, total, target_cell, budget)`:
+   - Preserves the existing guard: if `!target_cell.is_finite() || target_cell <= 0.0`,
+     return `(target_cell, 0)`.
+   - Bounds the prefix by `limit = usize::try_from(total).unwrap_or(usize::MAX).min(candidates.len())`
+     and counts `minimum_fits` across `&candidates[..limit]` using
+     `u128::from(MIN_RAYS) * u128::from(candidate.weight.max(1))` against
+     `u128::from(budget)`.
+   - If `(minimum_fits as u64) < total`, returns `(f64::INFINITY, minimum_fits)`.
+   - Otherwise `checked = total as usize` (guaranteed `<= candidates.len()`);
+     the doubling loop sums `pair.work(cell)` in `u128` over `&candidates[..checked]`
+     until `work <= u128::from(budget)` and returns `(cell, checked)`.
+3. In `analyse_scene_with`, use `u128` for total `work` (and `allocate`
+   accepting `u128` or guaranteed `<= budget` `u64` values) and guard
+   `checked < 2 || threads <= 1` so `threads == 0` cannot divide by zero.
+
+MR-2 `lattice-totality-and-empty-short-circuit` (`crates/capture/src/lattice.rs`).
+
+1. Separate shared request validation from sampler-specific body-ID domains:
+   - Shared `valid_request(request)` validates geometry and tolerance only:
+     `!request.cell.is_nan()`, `request.cell > 0.0`, finite
+     `request.min[i] < request.max[i]`, and `!request.tolerance.is_nan()`.
+     It does NOT reject hidden suffix body IDs.
+   - Visible samplers (`sample_axis` and `sample_pair`) additionally validate
+     the visible body-ID domain: `request.scene.bodies.get(request.bodies.0 as usize).is_some()`
+     and `request.bodies.1.is_none_or(|b| request.scene.bodies.get(b as usize).is_some())`.
+     Invalid visible-sampler requests return `empty_sample(request)` immediately
+     with `rays == 0`.
+   - Census sampler `sample_body_axis_with` preserves its existing two-domain
+     body lookup (`scene.bodies.get(index)` then
+     `index.checked_sub(scene.bodies.len()).and_then(|i| scene.hidden.get(i))`
+     at `crates/capture/src/lattice.rs:786-793`), accepting both visible IDs
+     and hidden suffix IDs passed by `census::resolve_hidden`
+     (`crates/capture/src/census.rs:212-215`) while continuing to reject IDs
+     outside both collections with `empty_sample(request)` and `rays == 0`.
+2. In `AxisFold::cast`, clamp `let tolerance = request.tolerance.max(0.0);`
+   before calling `overlap(a, b, tolerance)` and comparing `span > tolerance`.
+   Because `interval::overlap` (`crates/capture/src/interval.rs:52-73`)
+   accepts zero-length spans (`length == 0.0 > tolerance`) when `tolerance < 0.0`
+   and updates `first`/`last` while `Stretch::hit` requires `length > 0.0`,
+   an unclamped negative tolerance corrupts the reported `min`/`max` bounds
+   of a real positive overlap whenever a separate touching or clamped
+   zero-length span is present on the same ray. Clamping to `>= 0.0` ensures
+   negative tolerance matches zero tolerance for hit, volume, and bounds.
+3. In `AxisFold::cast` (pair/single-body lattice) and `sample_body_axis_with`
+   (census lattice), short-circuit any step where
+   `op != Op::Union && current.is_empty()` before AABB/view lookup,
+   `BoundaryBudget::charge_scan`, or `intervals` casting:
+   - Geometric equivalence: `Difference(empty, X) = empty` and
+     `Intersection(empty, X) = empty`, so every ray's Boolean intervals and
+     step liveness are mathematically unchanged.
+   - Budget and exhaustion semantics: a skipped empty step consumes zero
+     scan entries and zero triangles from `BoundaryBudget::charge_scan`
+     (`crates/capture/src/lattice.rs:40-53`). On a ray that misses its
+     `Union` base and crosses a `Difference`/`Intersection` tool under a
+     constrained budget, avoiding that non-contributing charge intentionally
+     prevents premature `budget.exhausted`, `capped`, `boundary_exhausted`,
+     and census early termination (`*budget_left = 0`). Real (non-empty) work
+     remains subject to the unchanged `BoundaryBudget` limits, and all
+     existing pinned fixtures (`prism_scan_control_pin`,
+     `phase_allowances_carry_over_between_bodies_and_view_pairs`,
+     `stacked_scans_are_bounded_for_pair_and_census`,
+     `moderate_mesh_analysis_obeys_request_triangle_ceiling`) pass unchanged.
+
+MR-3 `reconciliation-regression-tests` (`crates/capture/tests/interference.rs` and `crates/capture/src/lattice.rs` unit tests).
+
+1. `single_body_sampling_clips_material_to_the_request_bounds`: verifies
+   `sample_axis` with `bodies: (0, None)` clips a `[0..10] x [0..20] x [0..8]`
+   prism to `[2..7] x [4..14] x [6..9]`, returning `rays == 256`,
+   `min == [2, 4, 6]`, `max == [7, 14, 8]`, and `volume == 100.0` (within `1e-12`).
+2. `plan` totality tests:
+   - `total < candidates.len()` returns promptly and checks at most `total`
+     even when `budget` fits only `total` candidates (would hang before MR-1).
+   - `weight == 0` is treated as `weight == 1` in work accounting.
+   - Huge `weight` with `budget == u64::MAX` does not falsely pass due to
+     `u64` saturation.
+3. `sample_axis` totality and negative-tolerance bounds tests:
+   - `tolerance = f64::NAN`, out-of-range visible `bodies.0`, and out-of-range
+     visible `bodies.1` return `rays == 0` and `!hit`.
+   - `negative_tolerance_preserves_positive_overlap_bounds`: samples along Z
+     (`axis = 2`) over `Z = [0, 4]` with matching XY footprints where body 0
+     occupies `Z = [0, 1] U [2, 3]` and body 1 occupies `Z = [0, 1] U [3, 4]`
+     (one positive overlap on `[0, 1]` and a separate touching plane at
+     `Z = 3`). Asserts `tolerance = -0.01` matches `tolerance = 0.0` for
+     `hit` (`true`), `volume`, and `min`/`max` bounds including `max[2] == 1.0`
+     (fails without the clamp, where unclamped `overlap` extends `max[2]` to
+     `3.0`). Also checks single-body `bodies: (0, None)` over the same
+     `Z = [0, 4]` request with two matching-XY `Union` slabs at `Z = [0, 1]`
+     and `Z = [4, 5]` (the inclusive `active_step` bounds check admits
+     `Z = [4, 5]` and clipping produces `[4, 4]`; unclamped `tolerance = -0.01`
+     extends `max[2]` to `4.0`), asserting that `tolerance = -0.01` matches
+     `tolerance = 0.0` for `hit` (`true`), `volume`, and `min`/`max` bounds
+     with `max[2] == 1.0`.
+4. Empty-interval short-circuit deterministic count and constrained-budget
+   tests (in `crates/capture/src/lattice.rs` `scan_tests`):
+   - A ray missing a small `Union` base while crossing a `Difference` /
+     `Intersection` mesh tool with nonzero triangle cost covering the request
+     box incurs zero `scan_visits` and zero `triangle_visits` on the skipped
+     tool while returning identical empty geometry.
+   - Under a constrained `triangle_limit = 0` (covering both pair sampling
+     and census `sample_body_axis_with`), the skipped empty step leaves
+     `boundary_exhausted == false` and `capped == false` (distinguishing
+     skipped work from a charged cast), whereas a control ray that hits the
+     `Union` base under `triangle_limit = 0` still charges the tool and sets
+     `boundary_exhausted == true` and `capped == true`.
+5. `encoded_capture_reports_analysis_without_changing_either_image_format`
+   (retained historical coverage from `19c1dbf:508` with hatching disabled):
+   on the `PLATE` fixture (resized to 64x64, confirmed Plate x Block overlap)
+   with `draw_interference = false` (options bit 1 clear), toggle `analyse`
+   (options bit 0 on with budget vs options 0 and budget 0). For both
+   `ImageFormat::Png` and `ImageFormat::Jpeg { quality: 90 }`, assert worker
+   determinism (`threads = 1` vs `5`), identical encoded image bytes between
+   `analyse = true` and `analyse = false`, and the expected report difference
+   (present `analysis` with `cell: 0.250`, `candidates: 1`, `checked: 1` and
+   the Plate x Block pair when on; `"analysis":null,"pairs":[]` when off).
+   Existing M17 overlay tests in `crates/capture/tests/overlay.rs` and
+   `crates/capture/tests/render.rs` remain unchanged.
+6. Release-only 24M-ray 200-body test (`two_hundred_bodies_sharing_a_twenty_thousand_point_loop_fit_the_time_budget`):
+   200 bodies sharing one 20,000-point loop with default `budget_million_rays = 24`
+   and off-scene camera checks all 19,900 pairs (`checked == 19_900`,
+   `unchecked_count == 0`, `pairs.len() == 19_900`, `cell == 6.25`) on one
+   thread within 5,000 ms (existing `shared_complex_tool_setup_stays_bounded`
+   remains untouched).
+
+### 33.4 Rollout constraints and verification
+
+- Authorized production write paths: `crates/capture/src/interference.rs`,
+  `crates/capture/src/lattice.rs`. Authorized test write path:
+  `crates/capture/tests/interference.rs` (plus unit tests in the two module
+  files). No other crate files, TypeScript files, or `impl-plans/active/capture-*.md`
+  files are overwritten.
+- Zero changes to existing pixel digests (`0x093f_f8ec_cdac_365b` etc.),
+  wire JSON schemas, `hiddenEmptiedByStep` attribution, `prism_scan_control_pin`
+  (`74_235_264`), M17 overlay behavior, or audit-round 1–16 behaviors.
+- Do not modify or delete `/Users/taco/gits/tacogips/nodetto-app-capture-m10`
+  or `/Users/taco/gits/tacogips/.nodetto-worktree-backup.ok4rv33l`.
+- Verification commands (all cargo runs use `CARGO_TERM_QUIET=true`):
+  1. `rustfmt --edition 2021 --check crates/capture/src/interference.rs crates/capture/src/lattice.rs crates/capture/tests/interference.rs`
+  2. `CARGO_TERM_QUIET=true cargo clippy -p nodetto-capture --all-targets -- -D warnings`
+  3. `CARGO_TERM_QUIET=true cargo test -p nodetto-capture --test census hidden_shared_cut_is_reported_without_interference -- --exact`
+  4. `CARGO_TERM_QUIET=true cargo test -p nodetto-capture --lib phase_allowances_carry_over_between_bodies_and_view_pairs`
+  5. `CARGO_TERM_QUIET=true cargo test -p nodetto-capture --lib lattice::scan_tests`
+  6. `CARGO_TERM_QUIET=true cargo test -p nodetto-capture --test interference negative_tolerance_preserves_positive_overlap_bounds -- --exact`
+  7. `CARGO_TERM_QUIET=true cargo test -p nodetto-capture --test interference encoded_capture_reports_analysis_without_changing_either_image_format -- --exact`
+  8. `CARGO_TERM_QUIET=true cargo test -p nodetto-capture --test overlay`
+  9. `CARGO_TERM_QUIET=true cargo test -p nodetto-capture`
+  10. `CARGO_TERM_QUIET=true cargo test --release -p nodetto-capture --test interference -- --nocapture`
+  11. `CARGO_TERM_QUIET=true cargo test --release -p nodetto-capture --test render`
+  12. `git status` confirms clean integration on `main` with no scratch or backup artifacts.
+
+### 33.5 Decisions and risks
+
+- Decisions:
+  - Reuse and extend `design-docs/specs/design-ai-capture.md` with Section 33
+    rather than creating a new standalone spec file, keeping the capture
+    design unified.
+  - Omit `19c1dbf`'s per-tile step indexing (`AxisBody::index_steps`) in
+    `lattice.rs`: `release_many_holes_budget` already completes in 547 ms
+    (< 2,000 ms), so adding a second spatial index inside `lattice.rs` adds
+    unnecessary complexity without a present requirement.
+  - Omit all 19 backup `.patch`/`.diff` files: every one is verified
+    already applied, superseded by later audit rounds, or third-party build
+    cache; applying older diffs (e.g., `car3-g1a-cast-flag`) would actively
+    regress round 12–13 fixes.
+  - No user decision is pending, so no `design-docs/user-qa/` file is added.
+- Risks:
+  - The 24M-ray 200-body release timing test (19,900 pairs x 768 rays = 15.28M
+    rays on 1 thread) is sensitive to machine load; it must be measured under
+    release mode during implementation and verified under the 5,000 ms budget
+    (with `#[cfg_attr(debug_assertions, ignore = "release only")]`).
+  - Short-circuiting `op != Op::Union && current.is_empty()` must not alter
+    any existing pinned scan-visit or triangle-visit tests (`prism_scan_control_pin`,
+    `phase_allowances_carry_over_between_bodies_and_view_pairs`,
+    `stacked_scans_are_bounded_for_pair_and_census`), verified by running the
+    full `nodetto-capture` test suite.
+  - Direct integration on `main` with `gitPush: true` requires clean git
+    state and full passing verification before commit and push.
