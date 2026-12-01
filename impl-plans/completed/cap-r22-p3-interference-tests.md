@@ -99,3 +99,7 @@ Run sequentially in the foreground (each must exit 0 and write a complete log):
    - Evidence: all 34 interference tests pass in release with `0 failed; 0 ignored`, including `two_hundred_bodies_sharing_a_twenty_thousand_point_loop_fit_the_time_budget` under 5,000 ms.
 9. `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p3 cargo test --release -p nodetto-capture --test render > tmp/cap-r22-s1004/cap-r22-p3-interference-tests/release-render.log 2>&1`
    - Evidence: all render tests (including Plate RGB digest `0x093f_f8ec_cdac_365b` and single-thread budget) pass in release (`0 failed; 0 ignored`).
+
+## Implementation progress (2026-12-01)
+
+All five additive tests and plan-local verification gates are complete; see `impl-plans/progress/cap-r22-p3-interference-tests.md` for source hashes, commands, results, and logs. Formal review and integration remain downstream.

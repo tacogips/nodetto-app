@@ -313,6 +313,9 @@ impl<'a> AxisFold<'a> {
         for (steps, current) in self.steps.iter().zip(&mut scratch.bodies) {
             current.clear();
             for &(op, index) in steps {
+                if op != Op::Union && current.is_empty() {
+                    continue;
+                }
                 let prism = index.and_then(|i| {
                     let (prism, (min, max)) = &self.prisms[i];
                     (min[x] <= origin[x]
@@ -345,15 +348,16 @@ impl<'a> AxisFold<'a> {
             }
         }
         let [a, b] = &scratch.bodies;
+        let tolerance = request.tolerance.max(0.0);
         let stretch = if request.bodies.1.is_some() {
-            overlap(a, b, request.tolerance)
+            overlap(a, b, tolerance)
         } else {
             let mut length = 0.0;
             let mut start = 0.0;
             let mut end = 0.0;
             for &[near, far] in a.as_chunks::<2>().0 {
                 let span = far.s - near.s;
-                if span > request.tolerance {
+                if span > tolerance {
                     if length == 0.0 {
                         start = near.s;
                     }
@@ -679,13 +683,26 @@ fn sample_axes<const N: usize>(
 }
 
 fn valid_request(request: &LatticeRequest) -> bool {
-    !request.cell.is_nan()
+    !request.tolerance.is_nan()
+        && !request.cell.is_nan()
         && request.cell > 0.0
         && (0..3).all(|i| {
             request.min[i].is_finite()
                 && request.max[i].is_finite()
                 && request.min[i] < request.max[i]
         })
+}
+
+fn valid_visible_bodies(request: &LatticeRequest) -> bool {
+    request
+        .scene
+        .bodies
+        .get(request.bodies.0 as usize)
+        .is_some()
+        && request
+            .bodies
+            .1
+            .is_none_or(|body| request.scene.bodies.get(body as usize).is_some())
 }
 
 fn empty_sample(request: &LatticeRequest) -> AxisSample {
@@ -708,7 +725,7 @@ fn empty_sample(request: &LatticeRequest) -> AxisSample {
 
 /// Sample one world axis with the per-axis refinement cap.
 pub fn sample_axis(request: &LatticeRequest, axis: usize) -> AxisSample {
-    if axis > 2 || !valid_request(request) {
+    if axis > 2 || !valid_request(request) || !valid_visible_bodies(request) {
         return empty_sample(request);
     }
     let loops = tool_loops(request.scene);
@@ -734,7 +751,7 @@ pub(crate) fn sample_pair(
     triangle_limit: u64,
     cache: &ViewCache,
 ) -> [AxisSample; 3] {
-    if !valid_request(request) {
+    if !valid_request(request) || !valid_visible_bodies(request) {
         return std::array::from_fn(|_| empty_sample(request));
     }
     sample_axes(
@@ -839,6 +856,9 @@ pub(crate) fn sample_body_axis_with(
         let ray = Ray { origin };
         scratch.bodies[0].clear();
         for (i, step) in body.steps.iter().enumerate() {
+            if step.op != Op::Union && scratch.bodies[0].is_empty() {
+                continue;
+            }
             let index = step.tool as usize;
             let view = step_slots[i]
                 .and_then(|slot| slots.get(slot))
@@ -1446,5 +1466,123 @@ mod scan_tests {
         println!("census visits={visits} rays={}", sample.rays);
         assert!(sample.capped);
         assert!(visits <= 1024 * (sample.rays + 16) && visits < 1_000_000);
+    }
+    fn empty_step_scene(op: Op) -> Scene {
+        use crate::scene::{Loop, Prism};
+        let mut scene = stacked();
+        let Tool::Mesh(mut mesh) = scene.tools.remove(0) else {
+            unreachable!()
+        };
+        mesh.positions.truncate(24);
+        mesh.triangles.truncate(36);
+        for point in mesh.positions.as_chunks_mut::<3>().0 {
+            point[2] *= 1000.0;
+        }
+        scene.tools = vec![
+            Tool::Prism(Prism {
+                o: [0.0; 3],
+                u: [1.0, 0.0, 0.0],
+                v: [0.0, 1.0, 0.0],
+                n: [0.0, 0.0, 1.0],
+                t0: 0.0,
+                t1: 1.0,
+                loops: vec![Loop {
+                    points: vec![0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0],
+                    faces: vec![0; 4],
+                }],
+            }),
+            Tool::Mesh(mesh),
+        ];
+        scene.bodies = vec![
+            Body {
+                reference: false,
+                analysed: true,
+                steps: vec![
+                    Step {
+                        op: Op::Union,
+                        tool: 0,
+                    },
+                    Step { op, tool: 1 },
+                ],
+            },
+            Body {
+                reference: false,
+                analysed: true,
+                steps: vec![Step {
+                    op: Op::Union,
+                    tool: 0,
+                }],
+            },
+        ];
+        scene
+    }
+
+    #[test]
+    fn empty_boolean_step_skips_scan_and_preserves_budget_in_pair() {
+        for op in [Op::Difference, Op::Intersection] {
+            let scene = empty_step_scene(op);
+            let loops = tool_loops(&scene);
+            let tools = scene_tool_bounds(&scene);
+            let cache = ViewCache::new(crate::tool_view::classify(&scene));
+            let request = LatticeRequest {
+                scene: &scene,
+                bodies: (0, Some(1)),
+                min: [5.0, 5.0, 0.0],
+                max: [10.0; 3],
+                cell: 1.0,
+                tolerance: 0.0,
+            };
+            reset_scan_visits();
+            reset_triangle_visits();
+            let samples = sample_pair(&request, &loops, &tools, 0, 0, &cache);
+            assert_eq!(scan_visits(), 0);
+            assert_eq!(triangle_visits(), 0);
+            assert!(samples
+                .iter()
+                .all(|s| !s.hit && !s.boundary_exhausted && !s.capped));
+            let control = LatticeRequest {
+                min: [0.0; 3],
+                max: [1.0; 3],
+                ..request
+            };
+            let samples = sample_pair(&control, &loops, &tools, 0, 0, &cache);
+            assert!(samples.iter().any(|s| s.boundary_exhausted && s.capped));
+        }
+    }
+
+    #[test]
+    fn empty_boolean_step_skips_scan_and_preserves_budget_in_census() {
+        for op in [Op::Difference, Op::Intersection] {
+            let scene = empty_step_scene(op);
+            let solid = crate::tool_view::classify(&scene);
+            let request = LatticeRequest {
+                scene: &scene,
+                bodies: (0, None),
+                min: [5.0, 5.0, 0.0],
+                max: [10.0; 3],
+                cell: 1.0,
+                tolerance: 0.0,
+            };
+            let mut live = crate::census::Liveness::new(2);
+            let mut budget = 2_000_000;
+            let mut triangles = 0;
+            reset_scan_visits();
+            reset_triangle_visits();
+            let sample =
+                sample_body_axis_with(&request, 2, &mut live, &mut budget, &mut triangles, &solid);
+            assert_eq!(scan_visits(), 0);
+            assert_eq!(triangle_visits(), 0);
+            assert!(!sample.hit && !sample.boundary_exhausted && !sample.capped && budget > 0);
+            let control = LatticeRequest {
+                min: [0.0; 3],
+                max: [1.0; 3],
+                ..request
+            };
+            let mut live = crate::census::Liveness::new(2);
+            let mut budget = 2_000_000;
+            let sample =
+                sample_body_axis_with(&control, 2, &mut live, &mut budget, &mut triangles, &solid);
+            assert!(sample.boundary_exhausted && sample.capped && budget == 0);
+        }
     }
 }

@@ -58,7 +58,9 @@ with their pre-archive `planPath` values; s864 was the final dispatch, and
 s861 and s863 must not be dispatched again. The AI capture audit round-2
 manifest `car2-r2b-dispatch.json` also stays in `active/` with its
 pre-archive `planPath` values and must not be dispatched again; it replaced
-`car2-r2-dispatch.json`, which was removed.
+`car2-r2-dispatch.json`, which was removed. The AI capture M10 reconciliation
+manifest `cap-r22-s1004-dispatch.json` also stays in `active/` with its
+pre-archive `planPath` values and must not be dispatched again.
 
 ## Completed
 
@@ -898,3 +900,28 @@ were not run in session 959. The dispatch manifests `fv-s942-dispatch.json`
 and `fv-s959-dispatch.json` stay in `active/` with their pre-archive
 `planPath` values; s959 was the final dispatch, and neither may be
 dispatched again.
+
+### AI capture M10 reconciliation (cap-r22-s1004)
+
+Reconciles unmerged M10 interference guards and test coverage from
+`local:feat/ai-capture-m10@6280745..19c1dbf+backup:.nodetto-worktree-backup.ok4rv33l`
+onto `main` without regressing newer `origin/main` capture behavior or audit
+fixes. See the [design](../design-docs/specs/design-ai-capture.md) (section 33)
+and the [capture guide](../docs/capture.md). Evidence is under
+`tmp/cap-r22-s1004/`; progress logs remain in `progress/`.
+
+| Plan | Scope |
+| --- | --- |
+| [cap-r22-p1-interference-plan](completed/cap-r22-p1-interference-plan.md) | `u128` work/plan totality and `threads <= 1` guard in `crates/capture/src/interference.rs` (MR-1) |
+| [cap-r22-p2-lattice-guards](completed/cap-r22-p2-lattice-guards.md) | NaN/visible-body guards, `tolerance.max(0.0)`, and empty-base short-circuit in `crates/capture/src/lattice.rs` (MR-2) |
+| [cap-r22-p3-interference-tests](completed/cap-r22-p3-interference-tests.md) | Five additive integration and release timing tests in `crates/capture/tests/interference.rs` (MR-3) |
+
+Integration gates (wave 002, `tmp/cap-r22-s1004/reconcile-wave-002/`):
+scoped `rustfmt --edition 2021 --check`, `cargo clippy -p nodetto-capture --all-targets -- -D warnings`,
+full debug `cargo test -p nodetto-capture`, release `--test interference`
+(34 passed, 0 failed, 0 ignored; 200-body 24M-ray test 2,677 ms < 5,000 ms),
+and release `--test render` (16 passed, 0 failed, 0 ignored) all exited 0.
+No browser E2E suite exists, and no UI code changed. The dispatch manifest
+`cap-r22-s1004-dispatch.json` stays in `active/` with its pre-archive
+`planPath` values; the workflow plan-archive node moves the three plans to
+`completed/`.

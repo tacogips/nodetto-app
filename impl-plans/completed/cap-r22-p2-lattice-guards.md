@@ -97,3 +97,7 @@ Run sequentially in the foreground (each must exit 0 and write a complete log):
    - Evidence: census and phase-allowance pins pass unchanged (`1 passed; 0 failed`).
 5. `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/cap-r22-p2 cargo test -p nodetto-capture --test census hidden_shared_cut_is_reported_without_interference -- --exact > tmp/cap-r22-s1004/cap-r22-p2-lattice-guards/census-hidden.log 2>&1`
    - Evidence: hidden-body `hiddenEmptiedByStep:1` attribution passes unchanged (`1 passed; 0 failed`).
+
+## Implementation progress
+
+2026-12-01: All four assigned acceptance criteria implemented and plan-local verification passed on the moving shared tree; see `impl-plans/progress/cap-r22-p2-lattice-guards.md` for hashes, command exits, and logs. Formal review and stable integrated verification remain downstream.

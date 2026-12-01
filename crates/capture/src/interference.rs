@@ -21,8 +21,8 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    fn work(&self, cell: f64) -> u64 {
-        lattice::level0_rays(self.min, self.max, cell).saturating_mul(self.weight)
+    fn work(&self, cell: f64) -> u128 {
+        u128::from(lattice::level0_rays(self.min, self.max, cell)) * u128::from(self.weight.max(1))
     }
 }
 
@@ -176,12 +176,15 @@ pub fn plan(candidates: &[Candidate], total: u64, target_cell: f64, budget: u64)
     if !target_cell.is_finite() || target_cell <= 0.0 {
         return (target_cell, 0);
     }
-    let mut used = 0;
-    let minimum_fits = candidates
+    let limit = usize::try_from(total)
+        .unwrap_or(usize::MAX)
+        .min(candidates.len());
+    let mut used = 0u128;
+    let minimum_fits = candidates[..limit]
         .iter()
         .take_while(|candidate| {
-            let work = candidate.weight.saturating_mul(MIN_RAYS);
-            if work > budget - used {
+            let work = u128::from(candidate.weight.max(1)) * u128::from(MIN_RAYS);
+            if work > u128::from(budget) - used {
                 return false;
             }
             used += work;
@@ -191,13 +194,15 @@ pub fn plan(candidates: &[Candidate], total: u64, target_cell: f64, budget: u64)
     if (minimum_fits as u64) < total {
         return (f64::INFINITY, minimum_fits);
     }
+    let checked = total as usize;
     let mut cell = target_cell;
     loop {
-        let work = candidates
+        let work: u128 = candidates[..checked]
             .iter()
-            .fold(0u64, |sum, pair| sum.saturating_add(pair.work(cell)));
-        if work <= budget {
-            return (cell, candidates.len());
+            .map(|pair| pair.work(cell))
+            .sum();
+        if work <= u128::from(budget) {
+            return (cell, checked);
         }
         cell *= 2.0;
     }
@@ -302,8 +307,8 @@ fn sample(
     }
 }
 
-fn allocate(budget: u64, work: u64, total_work: u64) -> u64 {
-    ((u128::from(budget) * u128::from(work)) / u128::from(total_work)) as u64
+fn allocate(budget: u64, work: u128, total_work: u128) -> u64 {
+    (u128::from(budget) * work / total_work) as u64
 }
 
 #[allow(dead_code)]
@@ -351,7 +356,7 @@ pub(crate) fn analyse_scene_with(
             })
             .collect::<Vec<_>>()
     };
-    let results = if checked < 2 || threads == 1 {
+    let results = if checked < 2 || threads <= 1 {
         cast_pairs(&candidates[..checked], &shares)
     } else {
         thread::scope(|scope| {
@@ -428,6 +433,45 @@ mod tests {
     use crate::scene::parse_scene;
 
     #[test]
+    fn plan_respects_total_below_slice_len_zero_weight_and_u64_max_overflow() {
+        let pair = Candidate {
+            a: 0,
+            b: 1,
+            min: [0.0; 3],
+            max: [1.0; 3],
+            weight: 1,
+        };
+        let candidates = [pair, pair];
+        let (cell, checked) = plan(&candidates, 1, 1.0, 768);
+        assert!(cell.is_finite());
+        assert_eq!(checked, 1);
+        assert_eq!(plan(&candidates, 1, 1.0, u64::MAX).1, 1);
+        let zero = Candidate { weight: 0, ..pair };
+        assert_eq!(plan(&[zero], 1, 1.0, 767), (f64::INFINITY, 0));
+        assert_eq!(plan(&[zero], 1, 1.0, 768).1, 1);
+        let huge = Candidate {
+            weight: u64::MAX / 768 + 1,
+            ..pair
+        };
+        assert_eq!(plan(&[huge], 1, 1.0, u64::MAX), (f64::INFINITY, 0));
+        assert_eq!(plan(&candidates, 3, 1.0, u64::MAX), (f64::INFINITY, 2));
+        assert_eq!(plan(&candidates, 1, 0.0, 768), (0.0, 0));
+        assert!(plan(&candidates, 1, f64::NAN, 768).0.is_nan());
+    }
+
+    #[test]
+    fn analyse_scene_with_zero_threads_matches_single_thread() {
+        let mut scene = parse_scene(include_bytes!("../tests/fixtures/plate-iso.ncs1")).unwrap();
+        let mut duplicate =
+            parse_scene(include_bytes!("../tests/fixtures/plate-iso.ncs1")).unwrap();
+        scene.bodies.push(duplicate.bodies.remove(0));
+        let solid = crate::tool_view::classify(&scene);
+        let single = analyse_scene_with(&scene, 1, &solid).unwrap();
+        assert!(single.0.checked >= 2);
+        assert_eq!(analyse_scene_with(&scene, 0, &solid).unwrap(), single);
+    }
+
+    #[test]
     fn exact_refinement_allowance_counts_only_cast_rays() {
         let scene = parse_scene(include_bytes!("../tests/fixtures/plate-iso.ncs1")).unwrap();
         let loops = lattice::tool_loops(&scene);
@@ -474,7 +518,7 @@ mod tests {
             },
         ];
         let (budget, cell) = (4_001, 1.0);
-        let work: u64 = candidates.iter().map(|pair| pair.work(cell)).sum();
+        let work: u128 = candidates.iter().map(|pair| pair.work(cell)).sum();
         let cache = ViewCache::new(crate::tool_view::classify(&scene));
         let mut used = 0;
         let mut capped = false;
@@ -491,12 +535,12 @@ mod tests {
                 &tools,
                 &cache,
             );
-            let refined = sample.rays * pair.weight - level0;
-            assert!(refined <= allowance);
+            let refined = u128::from(sample.rays * pair.weight) - level0;
+            assert!(refined <= u128::from(allowance));
             used += refined;
             capped |= sample.capped;
         }
-        assert!(capped && used > 0 && used <= budget);
+        assert!(capped && used > 0 && used <= u128::from(budget));
     }
 }
 

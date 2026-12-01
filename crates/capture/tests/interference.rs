@@ -1133,3 +1133,180 @@ fn cropped_dense_disjoint_pair_reports_incomplete() {
     assert_eq!(one.report, five.report);
     assert_eq!(one.image, five.image);
 }
+
+#[test]
+fn single_body_sampling_clips_material_to_the_request_bounds() {
+    let scene = scene(
+        vec![box_prism([0.0; 3], 10.0, 20.0, 8.0)],
+        vec![analysed(&[(Op::Union, 0)])],
+    );
+    let request = LatticeRequest {
+        scene: &scene,
+        bodies: (0, None),
+        min: [2.0, 4.0, 6.0],
+        max: [7.0, 14.0, 9.0],
+        cell: 1.0,
+        tolerance: scene.tolerance,
+    };
+    let sample = sample_axis(&request, 2);
+    assert!(sample.hit && !sample.capped);
+    assert_eq!(sample.rays, 256);
+    assert_eq!(sample.min, [2.0, 4.0, 6.0]);
+    assert_eq!(sample.max, [7.0, 14.0, 8.0]);
+    assert!((sample.volume - 100.0).abs() <= 100.0 * 1e-12);
+}
+
+#[test]
+fn plan_and_sample_axis_totality_guards() {
+    let candidate = Candidate {
+        a: 0,
+        b: 1,
+        min: [0.0; 3],
+        max: [2.0; 3],
+        weight: 1,
+    };
+    let pair = [candidate, candidate];
+    let (cell, checked) = plan(&pair, 1, 0.25, 768);
+    assert!(cell.is_finite());
+    assert_eq!(checked, 1);
+    assert_eq!(plan(&pair, 1, 0.25, 10_000_000).1, 1);
+    let zero = Candidate {
+        weight: 0,
+        ..candidate
+    };
+    assert_eq!(plan(&[zero], 1, 0.25, 767), (f64::INFINITY, 0));
+    assert_eq!(plan(&[zero], 1, 0.25, 768).1, 1);
+    let huge = Candidate {
+        weight: u64::MAX / 768 + 1,
+        ..candidate
+    };
+    assert_eq!(plan(&[huge], 1, 0.25, u64::MAX), (f64::INFINITY, 0));
+    let scene = overlapping(2, 2.0, 1);
+    let request = LatticeRequest {
+        scene: &scene,
+        bodies: (0, Some(1)),
+        min: [0.0; 3],
+        max: [2.0; 3],
+        cell: 1.0,
+        tolerance: 0.001,
+    };
+    for bad in [
+        LatticeRequest {
+            tolerance: f64::NAN,
+            ..request
+        },
+        LatticeRequest {
+            bodies: (2, None),
+            ..request
+        },
+        LatticeRequest {
+            bodies: (0, Some(2)),
+            ..request
+        },
+    ] {
+        let sample = sample_axis(&bad, 2);
+        assert_eq!(sample.rays, 0);
+        assert!(!sample.hit);
+    }
+}
+
+#[test]
+fn negative_tolerance_preserves_positive_overlap_bounds() {
+    let paired = scene(
+        vec![
+            box_prism([0.0; 3], 4.0, 4.0, 1.0),
+            box_prism([0.0, 0.0, 2.0], 4.0, 4.0, 1.0),
+            box_prism([0.0, 0.0, 3.0], 4.0, 4.0, 1.0),
+        ],
+        vec![
+            analysed(&[(Op::Union, 0), (Op::Union, 1)]),
+            analysed(&[(Op::Union, 0), (Op::Union, 2)]),
+        ],
+    );
+    let single = scene(
+        vec![
+            box_prism([0.0; 3], 4.0, 4.0, 1.0),
+            box_prism([0.0, 0.0, 4.0], 4.0, 4.0, 1.0),
+        ],
+        vec![analysed(&[(Op::Union, 0), (Op::Union, 1)])],
+    );
+    for (scene, bodies) in [(&paired, (0, Some(1))), (&single, (0, None))] {
+        let request = LatticeRequest {
+            scene,
+            bodies,
+            min: [0.0; 3],
+            max: [4.0; 3],
+            cell: 1.0,
+            tolerance: 0.0,
+        };
+        let zero = sample_axis(&request, 2);
+        let negative = sample_axis(
+            &LatticeRequest {
+                tolerance: -0.01,
+                ..request
+            },
+            2,
+        );
+        assert!(zero.hit && negative.hit);
+        assert_eq!(
+            (negative.volume, negative.min, negative.max),
+            (zero.volume, zero.min, zero.max)
+        );
+        assert_eq!(negative.max[2], 1.0);
+    }
+}
+
+#[test]
+fn encoded_capture_reports_analysis_without_changing_either_image_format() {
+    let mut enabled = PLATE.to_vec();
+    enabled[8..12].copy_from_slice(&64_u32.to_le_bytes());
+    enabled[12..16].copy_from_slice(&64_u32.to_le_bytes());
+    enabled[28..32].copy_from_slice(&1_u32.to_le_bytes());
+    let mut disabled = enabled.clone();
+    disabled[28..36].fill(0);
+    for format in [
+        nodetto_capture::ImageFormat::Png,
+        nodetto_capture::ImageFormat::Jpeg { quality: 90 },
+    ] {
+        let one = nodetto_capture::render_scene(&enabled, format, 1).unwrap();
+        let five = nodetto_capture::render_scene(&enabled, format, 5).unwrap();
+        assert_eq!(one.image, five.image);
+        assert_eq!(one.report, five.report);
+        assert!(one
+            .report
+            .contains(r#""analysis":{"cell":0.250,"candidates":1,"checked":1"#));
+        assert!(one.report.contains(r#""pairs":[{"a":0,"b":1,"volume":"#));
+        let off = nodetto_capture::render_scene(&disabled, format, 1).unwrap();
+        assert_eq!(one.image, off.image);
+        assert!(off.report.ends_with(r#""analysis":null,"pairs":[]}"#));
+    }
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn two_hundred_bodies_sharing_a_twenty_thousand_point_loop_fit_the_time_budget() {
+    let Tool::Prism(mut prism) = box_prism([100.0, 100.0, 0.0], 1.0, 1.0, 5.0) else {
+        unreachable!()
+    };
+    prism.loops = vec![circle([0.0, 0.0], 50.0, 20_000)];
+    let mut scene = scene(
+        vec![Tool::Prism(prism)],
+        (0..200).map(|_| analysed(&[(Op::Union, 0)])).collect(),
+    );
+    scene.camera = camera([0.0, 0.0, -1.0], [1000.0, 1000.0, 0.0], 5.0);
+    let start = std::time::Instant::now();
+    let (analysis, pairs) = run(&scene, 1);
+    let elapsed = start.elapsed().as_millis();
+    println!("200 bodies, 24M rays: {elapsed} ms");
+    assert!(elapsed < 5_000);
+    assert_eq!(
+        (
+            analysis.candidates,
+            analysis.checked,
+            analysis.unchecked_count
+        ),
+        (19_900, 19_900, 0)
+    );
+    assert_eq!(analysis.cell, 6.25);
+    assert_eq!(pairs.len(), 19_900);
+}
