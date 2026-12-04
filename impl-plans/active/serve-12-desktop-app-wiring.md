@@ -1,6 +1,6 @@
 # serve-12-desktop-app-wiring
 
-- Wave 3, `dependsOn: ["serve-10-desktop-picker-dialog", "serve-11-desktop-serve-backend"]`.
+- Wave 2, `dependsOn: ["serve-11-desktop-serve-backend"]` (continuation from `e9e3f23`; `serve-10-desktop-picker-dialog` is already committed on HEAD).
 - Design source: `design-docs/specs/design-serve-mode.md` (§7.1, §7.2, §7.3, §11).
 - Owned `writePaths`: `apps/desktop/src/main.tsx`, `apps/desktop/src/App.tsx`, `apps/desktop/src/shell/FileActions.tsx`, `apps/desktop/src/shell/DocumentStatus.tsx`, `apps/desktop/src/shell/readonly-mode.test.ts`, `impl-plans/progress/serve-12-desktop-app-wiring.md`, `tmp/serve-s1013/serve-12-desktop-app-wiring`, `target`, `tmp/cad3d`, `formal/.lake`.
 - `artifactRoots`: `["target", "tmp/cad3d", "formal/.lake"]`.

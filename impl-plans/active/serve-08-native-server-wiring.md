@@ -1,6 +1,6 @@
 # serve-08-native-server-wiring
 
-- Wave 5, `dependsOn: ["serve-06-native-fs", "serve-07-bun-server-wiring"]` (chaining after `serve-07` ensures `apps/cli/native/build.rs` bundles `COMMAND_HELP.serve` and `runCli` refusal cleanly with zero concurrent edits to `apps/cli/src/{commands,help}.ts`).
+- Wave 4, `dependsOn: ["serve-06-native-fs", "serve-07-bun-server-wiring"]` (chaining after `serve-07` ensures `apps/cli/native/build.rs` bundles `COMMAND_HELP.serve` and `runCli` refusal cleanly with zero concurrent edits to `apps/cli/src/{commands,help}.ts`).
 - Design source: `design-docs/specs/design-serve-mode.md` (§3, §4, §5, §6, §8.2, §10, §11).
 - Owned `writePaths`: `apps/cli/native/src/serve_watch.rs`, `apps/cli/native/src/serve.rs`, `apps/cli/native/src/main.rs`, `impl-plans/progress/serve-08-native-server-wiring.md`, `tmp/serve-s1013/serve-08-native-server-wiring`, `target`, `tmp/cad3d`, `formal/.lake`.
 - `artifactRoots`: `["target", "tmp/cad3d", "formal/.lake"]`.
@@ -13,17 +13,24 @@ Non-goals: do not edit `Cargo.toml`, `Cargo.lock`, `crates/native`, or TypeScrip
 ## Exact File-Level Changes
 
 1. `apps/cli/native/src/serve_watch.rs`:
-   - Per-client `subscriptions: HashMap<String, ClientSubscription>` owning its own `serve_policy::WatchState` and SSE `tokio::sync::mpsc::UnboundedSender<String>` sinks; ref-counted `notify` parent-directory watchers; 100ms debounce coalescing; 20s `: keepalive\n\n` pings.
-   - Read watched file bytes strictly through `ServeWorkspaceFs::read_document_bytes` (never unconfined `std::fs::read`), compute SHA-256 hex digest (`sha2::Sha256`), and evaluate `serve_policy::on_fs_event` independently per subscription so `record_self_write` suppresses only the writing `clientId`.
-   - Disconnect cleanup clears idle `clientId`'s watch and drops OS watchers at refcount 0.
+   - **Confined descriptor-bound change detector (§6 — ZERO pathname `notify` registration)**:
+     - Per-client `subscriptions: HashMap<String, ClientSubscription>` owning its own `serve_policy::WatchState`, bound `(parent_rel, dir_id, rel_path)` target key, and SSE `tokio::sync::mpsc::UnboundedSender<String>` sinks; shared `watched_targets` table polled every 100ms by a single Tokio interval task (active ONLY while watched targets exist) plus 20s `: keepalive\n\n` pings.
+     - `set_watch` calls `fs.resolve_watch_target(rel_path)` strictly via pinned `root_fd`/`root_handle` (rejecting symlinks, escapes, and nested `assetsDir` with `403`, missing parent with `404`), records the initial confined probe digest, and updates ONLY `client_id`'s `WatchState`.
+     - `record_self_write_bytes` records `record_self_write` ONLY on the writing `client_id`'s `WatchState` and immediately runs a confined probe/dispatch pass for `rel_path` so writer suppression occurs immediately inside the 500ms window and sibling tabs receive `file-changed` immediately.
+     - On each probe pass, call `fs.probe_watched_file(&rel_path, &expected_parent_dir_id)` (never unconfined `std::fs::read`):
+       - `WatchReadProbe::ParentDenied` -> emit ZERO SSE events and perform **parent-wide teardown**, clearing all subscriptions and watched targets bound to that invalidated `(parent_rel, dir_id)`!
+       - `WatchReadProbe::LeafDenied` -> emit ZERO SSE events for `rel_path` and scope teardown **ONLY to subscriptions watching `rel_path`**, preserving unrelated sibling tabs (e.g. `b.jsonl`) sharing the same verified parent directory!
+       - `WatchReadProbe::Deleted` -> on `present -> deleted` transition, evaluate `serve_policy::on_fs_event` with empty digest `""` so genuine in-workspace deletion emits `file-changed`.
+       - `WatchReadProbe::Present(bytes)` -> compute SHA-256 hex digest (`sha2::Sha256`); on digest change or `deleted -> present`, evaluate `serve_policy::on_fs_event` independently per subscription so `record_self_write` suppresses only the writing `clientId`.
+     - Disconnect cleanup clears idle `clientId`'s watch and stops the poll interval when no targets remain.
 2. `apps/cli/native/src/serve.rs`:
    - CLI arg parser, path/asset discovery (exact §3.1-§3.4 parity with `serve-args.ts`, including fail-fast exit `2` for invalid `NODETTO_SERVE_ASSETS_DIR`), RFC 3986 percent-encoding (`percent-encoding` non-alphanumeric set matching JS `encodeURIComponent`), shell-free `--open` launcher (`/usr/bin/open` on macOS, `xdg-open` on Linux, Windows `rundll32.exe url.dll,FileProtocolHandler <url>` with no `cmd /c`).
-   - Startup order: parse/validate -> pin `ServeWorkspaceFs` -> bind `tokio::net::TcpListener` -> update `policy.bound_port` from `listener.local_addr()?.port()` -> print startup stdout banner -> spawn `--open` child if requested -> call `fs.activate_process_sandbox()` (Linux outer Landlock) -> start `ServeWatchManager` -> serve `hyper` HTTP/1.1 connections (`http1::Builder::new().serve_connection(...)`) until shutdown signal.
+   - Startup order: parse/validate -> pin `ServeWorkspaceFs::open(..., policy.readonly)` (passing `policy.readonly` so `--readonly` performs strictly zero filesystem writes during nested-asset startup while still verifying any pre-existing trust pin!) -> bind `tokio::net::TcpListener` -> update `policy.bound_port` from `listener.local_addr()?.port()` -> print startup stdout banner -> spawn `--open` child if requested -> call `fs.activate_process_sandbox()` (Linux outer Landlock, read-only on `root_fd` when `policy.readonly`) -> start `ServeWatchManager` -> serve `hyper` HTTP/1.1 connections (`http1::Builder::new().serve_connection(...)`) until shutdown signal.
    - Graceful shutdown without `tokio/signal`:
      - Unix (`cfg(unix)`): async-signal-safe `libc::pipe` (non-blocking `O_CLOEXEC`) + `libc::sigaction` for `SIGINT` & `SIGTERM` writing 1 byte to pipe; async wait via `tokio::io::unix::AsyncFd` (already enabled by `tokio/net`).
      - Windows (`cfg(windows)`): `SetConsoleCtrlHandler` notifying an atomic/oneshot shutdown channel.
    - Route dispatch & security headers identical to §4.2, §5.1, §5.2 (`GET /api/bootstrap`, `/api/files`, `/api/file`, `/api/file-bytes`, `PUT /api/file` with `If-None-Match: *` and `X-Nodetto-Client`, `POST /api/autosave-path`, `GET/POST /api/attachments`, `GET/POST/DELETE /api/recent`, `POST/DELETE /api/watch`, `GET /api/events` streaming SSE).
-   - `#[cfg(test)] mod tests`: unit tests for arg parsing, percent-encoding/decoding of `local+demo%20&a=b`, launcher args, and per-client watch/SSE behavior.
+   - `#[cfg(test)] mod tests`: unit tests for arg parsing, root-overlap startup exit `2`, `--readonly` nested first-start creating zero files/dirs in an absent/empty/read-only `NODETTO_SERVE_TRUST_DIR` while still failing closed exit `2` when an existing pin mismatches tampered `assets/app.js`, percent-encoding/decoding of `local+demo%20&a=b`, launcher args, confined watch regressions (symlink parent/leaf rejection `403`, transient swap producing zero foreign events while real edits/deletions notify, intervening parent replacement between parent check and leaf open returning `ParentDenied` with zero SSE events and parent-wide teardown, **shared-parent two-tab leaf isolation (both symlink leaf AND unreadable `EACCES` leaf under a still-valid parent)** preserving sibling tab on `LeafDenied` while `ParentDenied` tears down the parent group with zero out-of-bound SSE events, genuine in-workspace deletion emitting `file-changed`), and per-client watch/SSE behavior.
 3. `apps/cli/native/src/main.rs`:
    - Add `mod serve_watch;` and `mod serve;`.
    - Extend `--cwd <dir>` check to accept `"mcp"` OR `"serve"`.
@@ -31,7 +38,7 @@ Non-goals: do not edit `Cargo.toml`, `Cargo.lock`, `crates/native`, or TypeScrip
 
 ## Pitfalls & Invariants
 
-- Keep `#[tokio::main(flavor = "current_thread")]` so `fs.activate_process_sandbox()` on Linux restricts the single Tokio thread BEFORE `notify` watcher threads spawn!
+- Keep `#[tokio::main(flavor = "current_thread")]` so `fs.activate_process_sandbox()` on Linux restricts the single Tokio thread cleanly before serving!
 - Never decode `+` as space in SSE `?token=` or `?client=` query strings — use strict RFC 3986 percent-decoding (`percent_encoding::percent_decode_str`).
 - Never emit `Access-Control-Allow-*` headers; emit `Cache-Control: no-store` on `/api/*` and `index.html`.
 - Signal handler on Unix MUST be strictly async-signal-safe (only `libc::write` of 1 byte to self-pipe — never allocate, lock, or print inside the handler).

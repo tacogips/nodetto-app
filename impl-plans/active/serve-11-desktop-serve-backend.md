@@ -1,6 +1,6 @@
 # serve-11-desktop-serve-backend
 
-- Wave 2, `dependsOn: ["serve-09-desktop-session-hook"]`.
+- Wave 1, `dependsOn: []` (continuation from `e9e3f23`; `serve-09-desktop-session-hook` is already committed on HEAD).
 - Design source: `design-docs/specs/design-serve-mode.md` (§5.2, §6, §7.1, §7.2, §10, §11).
 - Owned `writePaths`: `apps/desktop/src/file/serve-backend.ts`, `apps/desktop/src/file/serve-backend.test.ts`, `impl-plans/progress/serve-11-desktop-serve-backend.md`, `tmp/serve-s1013/serve-11-desktop-serve-backend`, `target`, `tmp/cad3d`, `formal/.lake`.
 - `artifactRoots`: `["target", "tmp/cad3d", "formal/.lake"]`.
@@ -24,8 +24,8 @@ Non-goals: do not edit `main.tsx`, `App.tsx`, `WorkspaceFileDialog.tsx`, `backen
      - Omit `autosavePath` (`undefined`) when `readonly === true`; otherwise `POST /api/autosave-path`.
      - `writeDocument(path, contents, opts?)`: reject immediately if `readonly`; send `If-None-Match: *` ONLY when `opts?.createOnly === true`. Never track create-only paths in a client-side `Set`.
      - `readDocument` / `readDocumentBytes`: on HTTP 404 reject with `new Error(\`file not found: ${path}\`)` (matching `session-paths.ts:isMissingFile`).
-     - `watch(path)` / `unwatch()`: update `activeWatchPath` and increment monotonic `watchGeneration`, enqueueing `POST /api/watch` or `DELETE /api/watch` onto a single FIFO promise queue.
-     - `onFileChanged(listener)`: ref-counted `EventSource` at `/api/events?token=${encodeURIComponent(token)}&client=${encodeURIComponent(clientId)}` (omitting `token=` if null). On initial `event: ready`, set `hasConnectedOnce = true`. On subsequent `event: ready` (reconnect): snapshot `(path = activeWatchPath, gen = watchGeneration)`; if `path !== null`, enqueue a serialized restore step that verifies `gen === watchGeneration && activeWatchPath === path` BEFORE `POST /api/watch` and, if still current AFTER `POST /api/watch` resolves, emits synthetic `path` to listeners (triggering `DocumentSession` gap reconciliation!). Close `EventSource` when last listener unsubscribes.
+     - `watch(path)` / `unwatch()`: update `activeWatchPath`, clear `registeredWatchGen`, and increment monotonic `watchGeneration`, enqueueing `POST /api/watch` or `DELETE /api/watch` onto a single FIFO promise queue. When `POST /api/watch` resolves AND `gen === watchGeneration && activeWatchPath === path`, set `registeredWatchGen = gen` and run `maybeEmitInitialReconciliation(path, gen)`: if `streamReady === true && reconciledWatchGen !== gen`, set `reconciledWatchGen = gen` and emit a single synthetic `path` invalidation to `onFileChanged` listeners so any external edit between `DocumentSession`'s initial `GET /api/file` and `POST /api/watch` reconciles immediately without a second edit!
+     - `onFileChanged(listener)`: ref-counted `EventSource` at `/api/events?token=${encodeURIComponent(token)}&client=${encodeURIComponent(clientId)}` (omitting `token=` if null). On initial `event: ready`, set `hasConnectedOnce = true`, `streamReady = true`, and run `maybeEmitInitialReconciliation(activeWatchPath, watchGeneration)` if `activeWatchPath !== null && registeredWatchGen === watchGeneration` (handling `watch()` completing BEFORE first `event: ready`, while `watch()` handles first `event: ready` arriving BEFORE `watch()`!). On `EventSource` error/close or last-subscriber unsubscribe, set `streamReady = false`. On subsequent `event: ready` (reconnect): set `streamReady = true`, snapshot `(path = activeWatchPath, gen = watchGeneration)`; if `path !== null`, enqueue a serialized restore step that verifies `gen === watchGeneration && activeWatchPath === path` BEFORE `POST /api/watch` and, if still current AFTER `POST /api/watch` resolves, sets `registeredWatchGen = gen`, `reconciledWatchGen = gen`, and emits synthetic `path` to listeners (triggering `DocumentSession` gap reconciliation!). Close `EventSource` when last listener unsubscribes.
    - Export `createServeLaunchBackend(initialFile: string | null, search = ""): LaunchBackend`: parse optional `?file=&page=&pageNumber=` override, queue once, drain in `takeRequests()`, no-op `onOpenRequested`.
 2. `apps/desktop/src/file/serve-backend.test.ts`: comprehensive unit tests with fake `fetch` and fake `EventSource`.
 
@@ -33,20 +33,21 @@ Non-goals: do not edit `main.tsx`, `App.tsx`, `WorkspaceFileDialog.tsx`, `backen
 
 - Never use `URLSearchParams` to parse `#token=` (it turns `+` into space). Use exact split + single `decodeURIComponent`.
 - Always encode SSE query params with `encodeURIComponent` (`local+demo%20&a=b` -> exact round-trip).
-- Delayed reconnect `ready` MUST NOT restore a path after `unwatch()` or `watch(otherPath)` incremented `watchGeneration`.
+- Delayed `POST /api/watch`, first `event: ready`, or reconnect `ready` MUST NOT emit a stale invalidation or restore a path after `unwatch()` or `watch(otherPath)` incremented `watchGeneration`.
 
 ## Tests (input -> expected)
 
 - `#token=local%2Bdemo%2520%26a%3Db` -> decoded to `local+demo%20&a=b`, scrubbed via `replaceState`, encoded symmetrically in `/api/events?token=...&client=...`.
 - `writeDocument("a.jsonl", text, { createOnly: true })` -> sends `If-None-Match: *` and `X-Nodetto-Client`; `writeDocument("a.jsonl", text)` -> omits `If-None-Match`.
 - `readonly: true` -> `backend.autosavePath === undefined`; `writeDocument` and `storeAttachment` reject without calling `fetch`.
+- **Initial Open-to-watch observation-gap reconciliation (both orderings + stale suppression)**: drive `DocumentSession.open("a.jsonl")` with injected `fetch` returning version A on initial `GET /api/file` and version B by the time `POST /api/watch` runs (with no further external edits afterward); assert BOTH when first `event: ready` arrives BEFORE `watch("a.jsonl")` AND when `watch("a.jsonl")` resolves BEFORE first `event: ready`, a single synthetic invalidation fires so `DocumentSession` reconciles to version B without a second edit (and unchanged version A remains a silent no-op); assert that calling `unwatch()` or `watch("b.jsonl")` before `POST /api/watch` or first `event: ready` finishes suppresses any stale invalidation for `"a.jsonl"`.
 - `EventSource` reconnect `ready` while watching `a.jsonl` -> sends `POST /api/watch` `{ path: "a.jsonl" }` and notifies listeners for gap reconciliation; if `unwatch()` or `watch("b.jsonl")` ran before restore finishes, `a.jsonl` is NOT restored or emitted.
 - `createServeLaunchBackend("a.jsonl", "?file=b.jsonl&pageNumber=2")` -> `takeRequests()` returns `[{ path: "b.jsonl", pageNumber: 2 }]` once, then `[]`.
 
 ## Verification
 
 - `mkdir -p tmp/serve-s1013/serve-11-desktop-serve-backend`
-- `bun test apps/desktop/src/file/serve-backend.test.ts apps/desktop/src/file/launch.test.ts > tmp/serve-s1013/serve-11-desktop-serve-backend/test.log 2>&1`
+- `bun test apps/desktop/src/file/serve-backend.test.ts apps/desktop/src/file/session.test.ts apps/desktop/src/file/launch.test.ts > tmp/serve-s1013/serve-11-desktop-serve-backend/test.log 2>&1`
 - `bunx biome check apps/desktop/src/file/serve-backend.ts apps/desktop/src/file/serve-backend.test.ts > tmp/serve-s1013/serve-11-desktop-serve-backend/biome.log 2>&1`
 
 ## Acceptance Criteria & Progress Log

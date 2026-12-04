@@ -1,6 +1,6 @@
 # serve-07-bun-server-wiring
 
-- Wave 4, `dependsOn: ["serve-04a-bun-fs", "serve-04b-bun-watch"]`.
+- Wave 3, `dependsOn: ["serve-04a-bun-fs", "serve-04b-bun-watch"]`.
 - Design source: `design-docs/specs/design-serve-mode.md` (§3, §4, §5, §6, §8.1, §10, §11).
 - Owned `writePaths`: `apps/cli/src/serve-server.ts`, `apps/cli/src/serve-server.test.ts`, `apps/cli/src/main.ts`, `apps/cli/src/commands.ts`, `apps/cli/src/help.ts`, `impl-plans/progress/serve-07-bun-server-wiring.md`, `tmp/serve-s1013/serve-07-bun-server-wiring`, `target`, `tmp/cad3d`, `formal/.lake`.
 - `artifactRoots`: `["target", "tmp/cad3d", "formal/.lake"]`.
@@ -16,10 +16,10 @@ Non-goals: do not edit native Rust files, `apps/desktop`, `mcp.ts`, or `mcp.test
    - Export `startServeServer(args: readonly string[], options?: { env?: NodeJS.ProcessEnv; cwd?: string; stdout?: (s: string) => void; stderr?: (s: string) => void; launchBrowserFn?: (url: string) => void })` and `runServeCommand(args: readonly string[]): Promise<number>`:
      - Parse & validate config via `parseServeArgs` + `validateServeConfig` (exit `2` on invalid args/config/missing path/missing assets).
      - Generate 32-byte random hex token (`crypto.randomBytes(32).toString("hex")`) if `--token` omitted (loopback only).
-     - Pin `root_fd` and `assets_fd` via `createServeWorkspaceFs`, bind `Bun.serve({ hostname: bindHost, port, idleTimeout: 0, fetch })`, immediately update `policy.boundPort = server.port` (handles `--port 0`!).
+     - Pin `root_fd` and `assets_fd` via `createServeWorkspaceFs({ workspaceRoot, assetsDir, initialFile, readonly: policy.readonly, trustDir: env.NODETTO_SERVE_TRUST_DIR })` (passing `readonly: policy.readonly` so `--readonly` performs strictly zero filesystem writes during nested-asset startup while still verifying any pre-existing trust pin, and forwarding injected `options.env.NODETTO_SERVE_TRUST_DIR` for isolated tests!), bind `Bun.serve({ hostname: bindHost, port, idleTimeout: 0, fetch })`, immediately update `policy.boundPort = server.port` (handles `--port 0`!).
      - Print exact §3.4 startup stdout banner (`Nodetto serve listening on http://<formattedHost>:<actualPort>/`, `Workspace: <canonicalWorkspaceRoot>`, optional `Initial file: <initialFile>`, optional `Mode: readonly`, and non-loopback-only `Browser URL: http://<formattedHost>:<actualPort>/#token=<percentEncodedToken>`).
      - If `--open`, launch browser BEFORE calling `fs.activateProcessSandbox()` (so Linux `xdg-open` can exec before Landlock activates!).
-     - Activate `fs.activateProcessSandbox()` (Linux Landlock), then wire `createServeWatchManager` with `readWatchedFileBytes` delegating strictly to `fs.readDocumentBytes`.
+     - Activate `fs.activateProcessSandbox()` (Linux Landlock ABI >= 2), then wire `createServeWatchManager` with `resolveWatchTarget` and `probeWatchedFile` delegating strictly to `fs` (`ServeWorkspaceFs`) so all watch registration and change detection runs strictly through pinned `root_fd`/`root_handle` with zero pathname OS watchers.
      - Every request passes `authorizeRequest(policy, token, reqMeta)` before route execution; apply exact §4.3 response headers on ALL responses (`X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on `/api/*` and `index.html`, `Cache-Control: no-cache` on static assets; NEVER emit `Access-Control-Allow-*` headers and do NOT add an invented CSP on HTML or `immutable` directive).
      - Implement all routes from §5.1 & §5.2: `publicStatic` (`GET`/`HEAD` static + SPA fallback), `GET /api/bootstrap`, `GET /api/files`, `GET /api/file`, `GET /api/file-bytes`, `PUT /api/file` (`X-Nodetto-Client`, `If-None-Match: *`), `POST /api/autosave-path`, `GET /api/attachments`, `POST /api/attachments`, `GET/POST/DELETE /api/recent`, `POST/DELETE /api/watch`, `GET /api/events` (SSE with `text/event-stream; charset=utf-8`).
      - Handle `SIGINT` and `SIGTERM` cleanly: stop server, close watchers/SSE streams, close pinned fds, resolve with exit code `0`.
@@ -29,7 +29,7 @@ Non-goals: do not edit native Rust files, `apps/desktop`, `mcp.ts`, or `mcp.test
    - Add `serve` to `OVERVIEW` and `COMMAND_HELP.serve` with all flags, defaults, security notes, exit codes, and examples.
 4. `apps/cli/src/commands.ts`:
    - In `runCli`, refuse `"serve"` (when not `--help`/`-h`) with exit code `2` and stderr message stating `serve` must be run directly from a terminal (not over MCP stdio).
-5. `apps/cli/src/serve-server.test.ts`: focused live HTTP tests against `startServeServer` (ephemeral `--port 0`, sibling `--assets-dir`, Host/Origin/token/readonly, create-only `If-None-Match: *`, attachments, recent, multi-tab SSE, and graceful shutdown).
+5. `apps/cli/src/serve-server.test.ts`: focused live HTTP tests against `startServeServer` (ephemeral `--port 0`, sibling `--assets-dir` + nested `--assets-dir` immutable snapshot & `403` protection + equal/asset-ancestor exit `2`, `--readonly` nested first-start creating zero files/dirs in an absent/empty/read-only `NODETTO_SERVE_TRUST_DIR` while still failing closed exit `2` when an existing pin mismatches tampered `assets/app.js`, Host/Origin/token/readonly, create-only `If-None-Match: *`, attachments, recent, confined `POST /api/watch` rejecting symlink/escaped parents with `403`, transient swap producing zero foreign events, genuine in-workspace deletion emitting `file-changed`, shared-parent two-tab leaf denial preserving sibling tab, post-registration parent escape emitting zero SSE events, multi-tab SSE, and graceful shutdown).
 
 ## Pitfalls & Invariants
 

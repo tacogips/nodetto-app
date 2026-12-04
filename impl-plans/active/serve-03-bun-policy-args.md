@@ -1,6 +1,6 @@
 # serve-03-bun-policy-args
 
-- Wave 2, `dependsOn: ["serve-01-formal-model"]`.
+- Wave 1, `dependsOn: []` (continuation from `e9e3f23`; `serve-01-formal-model` is already committed on HEAD).
 - Design source: `design-docs/specs/design-serve-mode.md` (§3, §4.1, §4.2, §6, §8.1, §10, §11) and `design-docs/specs/design-formal-verification.md` (§3 B9, §6.10, §7).
 - Owned `writePaths`: `apps/cli/src/serve-policy.ts`, `apps/cli/src/serve-policy.formal.test.ts`, `apps/cli/src/serve-args.ts`, `apps/cli/src/serve-args.test.ts`, `impl-plans/progress/serve-03-bun-policy-args.md`, `tmp/serve-s1013/serve-03-bun-policy-args`, `target`, `tmp/cad3d`, `formal/.lake`.
 - `artifactRoots`: `["target", "tmp/cad3d", "formal/.lake"]`.

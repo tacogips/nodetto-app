@@ -1,6 +1,6 @@
 # serve-05-native-deps-policy
 
-- Wave 2, `dependsOn: ["serve-01-formal-model"]`.
+- Wave 1, `dependsOn: []` (continuation from `e9e3f23`; `serve-01-formal-model` is already committed on HEAD).
 - Design source: `design-docs/specs/design-serve-mode.md` (§3, §4.1, §4.2, §6, §8.2, §10, §11) and `design-docs/specs/design-formal-verification.md` (§3 B9, §6.10, §7).
 - Owned `writePaths`: `apps/cli/native/Cargo.toml`, `Cargo.lock`, `apps/cli/native/src/serve_policy.rs`, `apps/cli/native/src/main.rs`, `impl-plans/progress/serve-05-native-deps-policy.md`, `tmp/serve-s1013/serve-05-native-deps-policy`, `target`, `tmp/cad3d`, `formal/.lake`.
 - `artifactRoots`: `["target", "tmp/cad3d", "formal/.lake"]`.
