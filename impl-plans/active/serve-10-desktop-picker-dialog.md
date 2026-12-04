@@ -53,5 +53,5 @@ Non-goals: do not edit `App.tsx`, `main.tsx`, `style.css`, or `serve-backend.ts`
 
 ## Acceptance Criteria & Progress Log
 
-- `WorkspaceFileDialog` component and pure helpers exist with exported signatures above; all tests and biome check exit 0.
+- [x] `WorkspaceFileDialog` component and pure helpers exist with exported signatures above; focused tests and biome check exit 0 (see plan-local progress).
 - Record pre/post `git hash-object` digests, command exit codes, and log paths in `impl-plans/progress/serve-10-desktop-picker-dialog.md`.

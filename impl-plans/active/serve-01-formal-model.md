@@ -58,3 +58,5 @@ Non-goals: do not write `Theorems.lean`, do not edit `formal/Nodetto.lean`, `for
 
 - `Nodetto.Serve.Model` and `vectors-serve` build with exit 0; regenerated `formal/vectors/serve.json` is byte-identical across two runs, uses `module: "serve"` and `generator: "formal/Nodetto/Serve/Vectors.lean"`, contains all 7 §7 groups with `>= 200` total cases and `>= 20` cases per function, and includes escaped Unicode UTF-8 byte-cap boundary vectors.
 - Record fresh-read pre/post `git hash-object` digests, command exit codes, and log paths in `impl-plans/progress/serve-01-formal-model.md`. Leave no `*.test.ts` under `target/` or `tmp/`.
+
+Implementation phase complete: the model and vector generator build, 494 deterministic cases pass focused checks, and IPv6 Host regressions pass. See `impl-plans/progress/serve-01-formal-model.md` for evidence. Independent review and dependent plans remain pending.

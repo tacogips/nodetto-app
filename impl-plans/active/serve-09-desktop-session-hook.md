@@ -21,7 +21,7 @@ Non-goals: do not implement `serve-backend.ts`, `WorkspaceFileDialog.tsx`, `main
    - In `write(path, automatic = false, createOnly = false)` and `performWrite(requestedPath, generation, answering, automatic, createOnly)`:
      - When `performWrite` runs, re-evaluate `const effectiveCreateOnly = createOnly && automatic && this.current.filePath === null;`. If an explicit Save As established `this.current.filePath` while this automatic write was queued, `effectiveCreateOnly` MUST become `false`!
      - Call `await this.backend.writeDocument(path, text, effectiveCreateOnly ? { createOnly: true } : undefined)` — or omit the 3rd arg when `!effectiveCreateOnly` so existing mock assertions checking 2 arguments stay 100% green!
-   - When `writeDocument` rejects (e.g., HTTP 409 collision on first managed autosave), preserve existing error path: `this.current.filePath` remains `null`, `dirty` remains `true`, and `status` becomes `"error"` with the failure message for recovery.
+   - When `writeDocument` rejects (e.g., HTTP 409 collision on first managed autosave), preserve existing `DocumentSession.fail()` error path: `this.current.filePath` remains `null`, `dirty` remains `true`, `status` returns to `"idle"` (matching `SessionStatus = "idle" | "loading" | "saving"` in `session-types.ts`; do NOT modify `session-types.ts`), and `error` holds the non-null failure message for recovery.
 3. `apps/desktop/src/file/backend.test.ts` & `apps/desktop/src/file/session.test.ts`:
    - Add tests verifying the new per-operation `createOnly` behavior while keeping all existing tests green without relaxing assertions.
 
@@ -34,7 +34,7 @@ Non-goals: do not implement `serve-backend.ts`, `WorkspaceFileDialog.tsx`, `main
 ## Tests (input -> expected)
 
 - Untitled doc in autosave mode -> first `performAutomaticSave` calls `writeDocument(allocatedPath, text, { createOnly: true })`; subsequent autosave after `filePath` is established omits `createOnly`.
-- First managed autosave fails with `"file already exists"` -> `session.state().filePath === null`, `dirty === true`, `status === "error"`.
+- First managed autosave fails with `"file already exists"` -> `session.state().filePath === null`, `dirty === true`, `status === "idle"`, and `session.state().error` contains `"file already exists"`.
 - Abandoned `autosavePath` allocation (switch to `"manual"` while pending) then explicit `saveAs` picking that exact pathname -> `writeDocument` called WITHOUT `createOnly`, succeeds.
 - Queued first managed autosave overtaken by explicit `saveAs` before `performWrite` executes -> `performWrite` drops `createOnly` and writes to the established path without `{ createOnly: true }`.
 - `createTauriBackend()` / `createUnavailableBackend()` accept optional 3rd arg with unchanged behavior.

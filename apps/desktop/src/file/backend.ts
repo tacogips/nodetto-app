@@ -17,6 +17,10 @@ export interface RecentEntry {
 /** Called with the path of the document whose file changed on disk. */
 export type FileChangedListener = (path: string) => void;
 
+export interface WriteDocumentOptions {
+  readonly createOnly?: boolean;
+}
+
 export interface FileBackend {
   /** False when the app runs outside Tauri; file controls are disabled. */
   readonly available: boolean;
@@ -33,7 +37,11 @@ export interface FileBackend {
   /** Raw bytes of a binary import source such as a Gerber ZIP. */
   readDocumentBytes?(path: string): Promise<Uint8Array>;
   /** Writes atomically: readers never observe a partial document. */
-  writeDocument(path: string, contents: string): Promise<void>;
+  writeDocument(
+    path: string,
+    contents: string,
+    options?: WriteDocumentOptions,
+  ): Promise<void>;
   /** Binary attachments stay beside the JSONL and use relative paths. */
   readAttachment?(documentPath: string, relative: string): Promise<Uint8Array>;
   storeAttachment?(
