@@ -2,12 +2,12 @@
 
 - Wave 4, `dependsOn: ["serve-06-native-fs", "serve-07-bun-server-wiring"]` (chaining after `serve-07` ensures `apps/cli/native/build.rs` bundles `COMMAND_HELP.serve` and `runCli` refusal cleanly with zero concurrent edits to `apps/cli/src/{commands,help}.ts`).
 - Design source: `design-docs/specs/design-serve-mode.md` (§3, §4, §5, §6, §8.2, §10, §11).
-- Owned `writePaths`: `apps/cli/native/src/serve_watch.rs`, `apps/cli/native/src/serve.rs`, `apps/cli/native/src/main.rs`, `impl-plans/progress/serve-08-native-server-wiring.md`, `tmp/serve-s1013/serve-08-native-server-wiring`, `target`, `tmp/cad3d`, `formal/.lake`.
+- Owned `writePaths`: `apps/cli/native/src/serve_policy.rs`, `apps/cli/native/src/serve_watch.rs`, `apps/cli/native/src/serve.rs`, `apps/cli/native/src/main.rs`, `impl-plans/progress/serve-08-native-server-wiring.md`, `tmp/serve-s1013/serve-08-native-server-wiring`, `target`, `tmp/cad3d`, `formal/.lake` (Step 4 MUST mirror `apps/cli/native/src/serve_policy.rs` in the `serve-08-native-server-wiring` dispatch manifest entry).
 - `artifactRoots`: `["target", "tmp/cad3d", "formal/.lake"]`.
 
 ## Intent & Non-Goals
 
-Implement the native Rust file watcher + per-client SSE manager (`serve_watch.rs`) and `hyper` HTTP/1.1 + SSE server (`serve.rs`) with full parity to the Bun CLI, async-signal-safe `SIGINT`/`SIGTERM` graceful shutdown (Unix `libc` self-pipe, Windows `SetConsoleCtrlHandler`), and startup `serve` + `--cwd <dir> serve` dispatch in `main.rs`.
+Implement the native Rust file watcher + per-client SSE manager (`serve_watch.rs`) and `hyper` HTTP/1.1 + SSE server (`serve.rs`) with full parity to the Bun CLI, async-signal-safe `SIGINT`/`SIGTERM` graceful shutdown (Unix `libc` self-pipe, Windows `SetConsoleCtrlHandler`), startup `serve` + `--cwd <dir> serve` dispatch in `main.rs`, and removal of the temporary `#![allow(dead_code)]` attribute from `apps/cli/native/src/serve_policy.rs` once its consumers are wired.
 Non-goals: do not edit `Cargo.toml`, `Cargo.lock`, `crates/native`, or TypeScript files; do not change `#[tokio::main(flavor = "current_thread")]` in `main.rs` (required for Linux Landlock inheritance!).
 
 ## Exact File-Level Changes
@@ -35,6 +35,8 @@ Non-goals: do not edit `Cargo.toml`, `Cargo.lock`, `crates/native`, or TypeScrip
    - Add `mod serve_watch;` and `mod serve;`.
    - Extend `--cwd <dir>` check to accept `"mcp"` OR `"serve"`.
    - Dispatch `args.first() == Some("serve")` (when NOT `--help`/`-h`) to `serve::run(&args[1..]).await` (keeping `nodetto-cli serve --help` and `nodetto-cli help serve` routed through `engine::run` matching Bun help output!).
+4. `apps/cli/native/src/serve_policy.rs`:
+   - Remove the temporary `#![allow(dead_code)]` attribute after `serve_fs.rs`, `serve_watch.rs`, and `serve.rs` consume the policy functions, preserving policy behavior, Lean vector conformance, and all existing tests unchanged.
 
 ## Pitfalls & Invariants
 
@@ -46,12 +48,13 @@ Non-goals: do not edit `Cargo.toml`, `Cargo.lock`, `crates/native`, or TypeScrip
 ## Verification
 
 - `mkdir -p tmp/serve-s1013/serve-08-native-server-wiring`
-- `rustfmt --edition 2021 --check apps/cli/native/src/serve_watch.rs apps/cli/native/src/serve.rs apps/cli/native/src/main.rs > tmp/serve-s1013/serve-08-native-server-wiring/fmt.log 2>&1`
+- `test -z "$(rg -n '^#!\[allow\(dead_code\)\]' apps/cli/native/src/serve_policy.rs)" > tmp/serve-s1013/serve-08-native-server-wiring/no-dead-code-allow.log 2>&1`
+- `rustfmt --edition 2021 --check apps/cli/native/src/serve_policy.rs apps/cli/native/src/serve_watch.rs apps/cli/native/src/serve.rs apps/cli/native/src/main.rs > tmp/serve-s1013/serve-08-native-server-wiring/fmt.log 2>&1`
 - `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo test -p nodetto-cli serve > tmp/serve-s1013/serve-08-native-server-wiring/test.log 2>&1`
 - `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo build --locked --release -p nodetto-cli > tmp/serve-s1013/serve-08-native-server-wiring/build-locked.log 2>&1`
 - `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo clippy -p nodetto-cli --all-targets -- -D warnings > tmp/serve-s1013/serve-08-native-server-wiring/clippy.log 2>&1`
 
 ## Acceptance Criteria & Progress Log
 
-- `cargo test -p nodetto-cli serve`, `cargo build --locked --release -p nodetto-cli`, `rustfmt --check`, and `clippy -D warnings` all exit 0.
+- `#![allow(dead_code)]` is absent from `apps/cli/native/src/serve_policy.rs`, and `rustfmt --check` (covering `serve_policy.rs`, `serve_watch.rs`, `serve.rs`, `main.rs`), `cargo test -p nodetto-cli serve`, `cargo build --locked --release -p nodetto-cli`, and `cargo clippy -p nodetto-cli --all-targets -- -D warnings` all exit 0.
 - Record pre/post `git hash-object` digests, command exit codes, and log paths in `impl-plans/progress/serve-08-native-server-wiring.md`.
