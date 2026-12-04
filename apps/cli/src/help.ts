@@ -39,6 +39,7 @@ Convert and check
   nodetto-cli breadboard ...      BOM, netlist, PCB Gerber and KiCad import
 MCP server
   nodetto-cli mcp                 Serve all CLI operations over stdio
+  nodetto-cli serve [path]        Serve the web editor for a local folder or file
   nodetto-cli authorize [folder]  Grant project-folder access for the Store CLI
 Global --quiet suppresses warning lines. Run "nodetto-cli help <command>" or "nodetto-cli <command> --help" for details.
 AI loop: inspect -> shapes/types -> edit --snapshot -> capture (look at the picture) -> diff <snapshot> <doc> later; the app shows and merges the edits live.`;
@@ -82,6 +83,44 @@ and exports. Restart a running MCP server after granting a new folder.
 
 The native CLI provides this command. Homebrew/direct-download builds have
 normal terminal file access and do not require folder authorization.`,
+  serve: `Usage: nodetto-cli serve [path] [--host <host>] [--port <port>] [--open|--no-open]
+                         [--readonly] [--assets-dir <dir>] [--token <token>]
+
+Start a local HTTP server that serves the Nodetto web editor and a
+workspace-confined file API for viewing and editing local .jsonl diagrams in a
+browser.
+
+  [path]              Existing directory or .jsonl file (default: current
+                      directory). Passing a file sets the workspace root to its
+                      parent directory and opens that file on launch.
+  --host <host>       Bind address (default: 127.0.0.1). Non-loopback binds
+                      require an explicit --token.
+  --port <port>       TCP port in 0..65535 (default: 4747; 0 selects an
+                      ephemeral free port).
+  --open / --no-open  Open the served URL in the default browser (default:
+                      --no-open). Last flag wins.
+  --readonly          Block all mutating file/attachment/autosave routes with
+                      HTTP 403 and run with strictly zero filesystem writes.
+  --assets-dir <dir>  Built desktop web assets directory containing index.html
+                      (overrides NODETTO_SERVE_ASSETS_DIR and auto-discovery).
+  --token <token>     Explicit session token (1..256 printable non-whitespace
+                      ASCII). Required for non-loopback hosts; auto-generated on
+                      loopback when omitted.
+
+Security notes:
+  All file, attachment and watch operations stay strictly confined inside the
+  workspace root, rejecting symlinks and traversal escapes with HTTP 403.
+  Host and Origin headers are validated on every request and CORS headers are
+  never emitted. Stop cleanly with Ctrl-C (SIGINT) or SIGTERM.
+
+Exit codes: 0 clean shutdown, 2 usage, configuration or startup error.
+
+Examples:
+  nodetto-cli serve
+  nodetto-cli serve docs/architecture.jsonl --open
+  nodetto-cli serve . --port 0 --readonly
+  nodetto-cli serve . --host 0.0.0.0 --token my-secret-token`,
+
   mcp: `Usage: nodetto-cli mcp
 
 Start a local Model Context Protocol server over stdio. Stdout is reserved for

@@ -40,3 +40,24 @@ Moving shared tree verification, logs in `tmp/serve-s1015/serve-06-native-fs/`:
 - `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli $HOME/.cargo/bin/cargo clippy -p nodetto-cli --all-targets -- -D warnings -A dead_code`: exit 0, `continuation2-clippy.log`.
 
 The assigned acceptance criteria remain incomplete: workspace and attachment operations, kernel sandbox, Windows support, nested static snapshot and trust pin, public watch adapter, listing, atomic writes, and race regressions remain to be implemented and verified. Do not integrate this module as a complete serve filesystem.
+
+## Completion
+
+Implemented the full kernel-enforced, operation-bound workspace and static-asset filesystem in `apps/cli/native/src/serve_fs.rs`:
+- Root topology enforcement (`ServeWorkspaceFs::open` / `open_with_trust_dir`), rejecting equal roots and asset-ancestor overlaps (including symlink aliases), supporting disjoint pinned `assets_fd` and nested `assetsDir` via transitive `index.html` reference-graph `static_snapshot` + out-of-workspace SHA-256 trust pin (strictly zero-write in `--readonly` mode, failing closed on tampering or trust dir inside workspace).
+- OS confinement: macOS XNU `openat`/`renameatx_np`/`unlinkat` (`*_NOFOLLOW_ANY | *_RESOLVE_BENEATH`, `RENAME_EXCL`), Linux Landlock ABI >= 2 outer domain + `openat2`/`renameat2` + single-use thread stacked Layer 1/Layer 2 attachment commits, and Windows handle-relative `NtCreateFile`/`SetFileInformationByHandle`/`NtQueryDirectoryFile`/`GetFinalPathNameByHandleW`.
+- Full API surface (`read_static_asset`, independent `list_directory`, `read_document_text`/`read_document_bytes`, `write_document` with create-only `409`, `allocate_autosave_path`, `read_attachment`/`store_attachment`, confined `resolve_watch_target`/`probe_watched_file`, and in-memory `list_recent`/`add_recent`/`remove_recent`).
+- Unit regressions covering root topologies, nested snapshot + trust pin + `--readonly` zero-write, pre-commit symlink swap and outside-workspace relocation, attachment relocation and collisions, watch confinement race + leaf `EACCES`, dangling symlink, create-only collision, and root directory listings.
+
+Pre-completion `git hash-object`:
+- `apps/cli/native/src/serve_fs.rs`: `123a7da395ba6de9f26985665dfe28e87c89ff50`
+- `apps/cli/native/src/main.rs`: `633f11b3aef17fe72cb64286ce621eca635c28fb`
+
+Post-completion `git hash-object`:
+- `apps/cli/native/src/serve_fs.rs`: `05c0b5f90ba8aae518e911d8aaed3b6451643663`
+- `apps/cli/native/src/main.rs`: `65109aef46460f26dd65b67d1793d41755122e40`
+
+Verification:
+- `rustfmt --edition 2021 --check apps/cli/native/src/serve_policy.rs apps/cli/native/src/serve_fs.rs apps/cli/native/src/serve_watch.rs apps/cli/native/src/serve.rs apps/cli/native/src/main.rs`: exit 0
+- `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo test --offline -p nodetto-cli serve`: exit 0 (22 passed, 0 failed)
+- `CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo clippy --offline -p nodetto-cli --all-targets -- -D warnings`: exit 0

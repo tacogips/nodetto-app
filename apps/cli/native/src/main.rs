@@ -3,8 +3,10 @@ mod engine;
 mod files;
 mod mcp;
 mod render;
+mod serve;
 mod serve_fs;
 mod serve_policy;
+mod serve_watch;
 
 use std::io::{self, Write};
 #[tokio::main(flavor = "current_thread")]
@@ -19,7 +21,10 @@ async fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     // libsecinit may reset a Store executable's cwd to its container. An
     // explicit startup directory restores predictable relative CLI/MCP paths.
-    if args.first().is_some_and(|arg| arg == "--cwd") && args.get(2).is_some_and(|arg| arg == "mcp")
+    if args.first().is_some_and(|arg| arg == "--cwd")
+        && args
+            .get(2)
+            .is_some_and(|arg| arg == "mcp" || arg == "serve")
     {
         if let Err(error) = std::env::set_current_dir(&args[1]) {
             eprintln!("nodetto-cli: Cannot use project directory: {error}. Run nodetto-cli authorize first.");
@@ -31,6 +36,15 @@ async fn main() {
         if let Err(error) = mcp::serve().await {
             eprintln!("nodetto-cli mcp: {error}");
             std::process::exit(2);
+        }
+        return;
+    }
+    if args.first().is_some_and(|arg| arg == "serve")
+        && !args.iter().any(|arg| arg == "--help" || arg == "-h")
+    {
+        if let Err(error) = serve::run(&args[1..]).await {
+            eprintln!("nodetto-cli serve: {error}");
+            std::process::exit(error.exit_code);
         }
         return;
     }

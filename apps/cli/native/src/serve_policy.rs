@@ -1,5 +1,4 @@
 //! Pure serve policy corresponding to Nodetto.Serve.Model.
-#![allow(dead_code)]
 use serde::{Deserialize, Serialize};
 
 pub const MAX_REL_PATH_BYTES: usize = 1024;
