@@ -3,6 +3,7 @@ mod engine;
 mod files;
 mod mcp;
 mod render;
+mod serve_policy;
 
 use std::io::{self, Write};
 #[tokio::main(flavor = "current_thread")]

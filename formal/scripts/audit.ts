@@ -19,6 +19,7 @@ const modules: Record<string, string> = {
   Merge: "merge",
   Overlap: "overlap",
   CadEnclosure: "cad-enclosure",
+  Serve: "serve",
 };
 const checkOpens: Record<string, readonly string[]> = {
   ZOrder: ["Nodetto.Fractional"],
@@ -34,6 +35,15 @@ const requiredCases: Record<string, readonly string[]> = {
   Merge: ["mergeValue", "mergeById"],
   Overlap: ["overlappingPairs"],
   CadEnclosure: ["pageAccepts", "computeShellSpec", "computePcbEnclosureDims"],
+  Serve: [
+    "normalizeRelPath",
+    "resolveInWorkspace",
+    "resolveAttachmentInWorkspace",
+    "isWithinRoot",
+    "validateServeConfig",
+    "authorizeRequest",
+    "onFsEvent",
+  ],
 };
 type Statement = {
   module: string;
