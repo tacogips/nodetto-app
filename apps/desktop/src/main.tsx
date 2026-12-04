@@ -7,12 +7,32 @@
 // The packaged desktop client owns local files only. Cloud sessions are supplied
 // by the separately hosted web entry point, never by this application.
 
+import { isTauri } from "@tauri-apps/api/core";
+import { createSignal, Show } from "solid-js";
 import { createDefaultRegistry, Editor } from "@nodetto/core";
 import { render } from "solid-js/web";
 import { App } from "./App.tsx";
-import { createExportBackend, createFileBackend } from "./file/backend.ts";
-import { createLaunchBackend } from "./file/launch.ts";
+import {
+  createExportBackend,
+  createFileBackend,
+  createUnavailableBackend,
+  createUnavailableExportBackend,
+} from "./file/backend.ts";
+import {
+  createLaunchBackend,
+  createUnavailableLaunchBackend,
+} from "./file/launch.ts";
 import { installCloseGuard } from "./file/close.ts";
+import {
+  createServeFileBackend,
+  createServeLaunchBackend,
+  detectServeMode,
+  type ServePickerController,
+} from "./file/serve-backend.ts";
+import {
+  WorkspaceFileDialog,
+  type WorkspaceFilePickerMode,
+} from "./shell/WorkspaceFileDialog.tsx";
 import { DocumentSession } from "./file/session.ts";
 import {
   applyTheme,
@@ -33,48 +53,179 @@ if (!root) {
 
 const editor = new Editor({ registry: createDefaultRegistry() });
 
-const backend = createFileBackend();
-const session = new DocumentSession({ editor, backend });
-// Exports share the dialog and atomic-write commands but not the session:
-// an export never changes which file is open.
-const exportBackend = createExportBackend();
+if (isTauri()) {
+  const backend = createFileBackend();
+  const session = new DocumentSession({ editor, backend });
+  // Exports share the dialog and atomic-write commands but not the session:
+  // an export never changes which file is open.
+  const exportBackend = createExportBackend();
 
-// The native window waits for writes before closing, including Cmd/Ctrl+Q.
-void installCloseGuard(session).catch((error) => {
-  console.error("Could not install document close guard", error);
-});
+  // The native window waits for writes before closing, including Cmd/Ctrl+Q.
+  void installCloseGuard(session).catch((error) => {
+    console.error("Could not install document close guard", error);
+  });
 
-// The webview's own menu offers Reload, which would drop the open document.
-installNativeContextMenuGuard(window);
-installFileDropGuard(window);
+  // The webview's own menu offers Reload, which would drop the open document.
+  installNativeContextMenuGuard(window);
+  installFileDropGuard(window);
 
-try {
-  let storage: Storage | undefined;
   try {
-    storage = window.localStorage;
+    let storage: Storage | undefined;
+    try {
+      storage = window.localStorage;
+    } catch {
+      storage = undefined;
+    }
+    const preferences = loadEditorPreferences(storage);
+    const systemDark = window.matchMedia?.(SYSTEM_DARK_QUERY).matches ?? false;
+    applyTheme(
+      document.documentElement,
+      resolveTheme(preferences.theme, systemDark),
+    );
   } catch {
-    storage = undefined;
+    // Rendering must continue if the environment blocks appearance detection.
   }
-  const preferences = loadEditorPreferences(storage);
-  const systemDark = window.matchMedia?.(SYSTEM_DARK_QUERY).matches ?? false;
-  applyTheme(
-    document.documentElement,
-    resolveTheme(preferences.theme, systemDark),
+
+  render(
+    () => (
+      <App
+        editor={editor}
+        session={session}
+        filesAvailable={backend.available}
+        exportBackend={exportBackend}
+        launchBackend={createLaunchBackend()}
+        cliInstaller={createCliInstaller()}
+      />
+    ),
+    root,
   );
-} catch {
-  // Rendering must continue if the environment blocks appearance detection.
+} else {
+  installNativeContextMenuGuard(window);
+  installFileDropGuard(window);
+  try {
+    const preferences = loadEditorPreferences(window.localStorage);
+    const systemDark = window.matchMedia?.(SYSTEM_DARK_QUERY).matches ?? false;
+    applyTheme(
+      document.documentElement,
+      resolveTheme(preferences.theme, systemDark),
+    );
+  } catch {
+    // Rendering must continue if the environment blocks appearance detection.
+  }
+  void startBrowser(root);
 }
 
-render(
-  () => (
-    <App
-      editor={editor}
-      session={session}
-      filesAvailable={backend.available}
-      exportBackend={exportBackend}
-      launchBackend={createLaunchBackend()}
-      cliInstaller={createCliInstaller()}
-    />
-  ),
-  root,
-);
+async function startBrowser(root: HTMLElement) {
+  const detection = await detectServeMode();
+  let token = detection.active
+    ? (detection.hashToken ?? detection.bootstrap.token)
+    : null;
+  if (detection.active && detection.bootstrap.tokenRequired && !token) {
+    token = await promptToken();
+  }
+  if (!detection.active || (detection.bootstrap.tokenRequired && !token)) {
+    const backend = createUnavailableBackend();
+    const session = new DocumentSession({ editor, backend });
+    render(
+      () => (
+        <App
+          editor={editor}
+          session={session}
+          filesAvailable={false}
+          exportBackend={createUnavailableExportBackend()}
+          launchBackend={createUnavailableLaunchBackend()}
+        />
+      ),
+      root,
+    );
+    return;
+  }
+  const bootstrap = detection.bootstrap;
+  type Request = {
+    mode: WorkspaceFilePickerMode;
+    defaultName?: string;
+    resolve: (path: string | null) => void;
+  };
+  const [request, setRequest] = createSignal<Request | null>(null);
+  const pick = (mode: WorkspaceFilePickerMode, defaultName?: string) =>
+    new Promise<string | null>((resolve) => {
+      setRequest({ mode, defaultName, resolve });
+    });
+  const picker: ServePickerController = {
+    pickOpenPath: () => pick("open"),
+    pickSavePath: (name) => pick("save", name),
+  };
+  const backend = createServeFileBackend({
+    token,
+    readonly: bootstrap.readonly,
+    picker,
+  });
+  const session = new DocumentSession({ editor, backend });
+  const finish = (value: string | null) => {
+    const current = request();
+    setRequest(null);
+    current?.resolve(value);
+  };
+  render(
+    () => (
+      <>
+        <App
+          editor={editor}
+          session={session}
+          filesAvailable={true}
+          readonlyMode={bootstrap.readonly}
+          exportBackend={createUnavailableExportBackend()}
+          launchBackend={createServeLaunchBackend(
+            bootstrap.initialFile,
+            window.location.search,
+          )}
+        />
+        <Show when={request()}>
+          {(current) => (
+            <WorkspaceFileDialog
+              mode={current().mode}
+              defaultName={current().defaultName}
+              listFiles={(dir) => backend.listWorkspaceFiles(dir)}
+              onSelect={finish}
+              onCancel={() => finish(null)}
+            />
+          )}
+        </Show>
+      </>
+    ),
+    root,
+  );
+}
+
+function promptToken(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    const form = document.createElement("form");
+    form.method = "dialog";
+    const label = document.createElement("label");
+    label.textContent = "Serve token";
+    const input = document.createElement("input");
+    input.type = "password";
+    label.append(input);
+    const submit = document.createElement("button");
+    submit.textContent = "Connect";
+    submit.value = "connect";
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancel";
+    cancel.value = "cancel";
+    form.append(label, submit, cancel);
+    dialog.append(form);
+    document.body.append(dialog);
+    dialog.addEventListener(
+      "close",
+      () => {
+        const value = dialog.returnValue === "connect" ? input.value : null;
+        dialog.remove();
+        resolve(value);
+      },
+      { once: true },
+    );
+    dialog.showModal();
+    input.focus();
+  });
+}

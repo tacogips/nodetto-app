@@ -43,3 +43,5 @@ Non-goals: do not alter Tauri IPC, `apps/desktop/src-tauri`, `backend.ts`, `sess
 
 - All tests and biome check exit 0; Tauri startup branch remains synchronous and unchanged.
 - Record pre/post `git hash-object` digests, command exit codes, and log paths in `impl-plans/progress/serve-12-desktop-app-wiring.md`.
+
+- Implementation and focused browser coverage completed; focused suite and Biome pass. Formal review and integration remain downstream; see `impl-plans/progress/serve-12-desktop-app-wiring.md`.

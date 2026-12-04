@@ -9,6 +9,7 @@ import type { SessionState } from "../file/session.ts";
 
 export interface DocumentStatusProps {
   readonly isCloud: boolean;
+  readonly readonlyMode?: boolean;
   readonly file: SessionState;
   readonly cloud: CloudSessionState | undefined;
   readonly onUndo: () => void;
@@ -79,6 +80,11 @@ export function DocumentStatus(props: DocumentStatusProps): JSX.Element {
             </svg>
           </button>
         </div>
+      </Show>
+      <Show when={!props.isCloud && props.readonlyMode}>
+        <span class="app-file-status app-readonly-badge" role="status">
+          Read-only
+        </span>
       </Show>
       <Show when={props.file.status === "saving" && !props.isCloud}>
         <span class="app-file-status">saving…</span>
