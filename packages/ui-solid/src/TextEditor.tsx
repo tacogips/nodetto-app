@@ -197,13 +197,19 @@ function placeEditor(
   }
 
   const fontSize = style.fontSize ?? BASE_FONT_SIZE;
-  if (field === "text" || element.type === "node.generic") {
+  if (
+    field === "text" ||
+    element.type === "node.generic" ||
+    element.type === "shape.geo"
+  ) {
     return {
       ...box,
       fontSize,
       align: cssAlign(
         style.textAlign,
-        element.type === "node.generic" ? "center" : "left",
+        element.type === "node.generic" || element.type === "shape.geo"
+          ? "center"
+          : "left",
       ),
       bold: false,
       color: style.color,
@@ -211,9 +217,11 @@ function placeEditor(
     };
   }
 
-  // A label: a single line band centred in the box, so most of the shape
-  // stays visible around it.
-  const height = Math.min(box.height, fontSize * LINE_HEIGHT + 8);
+  // A label: centred in the box, expanding for multi-line labels while
+  // keeping most of the shape visible around a single line.
+  const currentText = editor.getText(element.id) ?? "";
+  const lineCount = Math.max(1, currentText.split(/\r?\n/).length);
+  const height = Math.min(box.height, fontSize * LINE_HEIGHT * lineCount + 8);
   // The band sits where the label is drawn: centred unless the box label
   // opted in to top or bottom alignment.
   const vertical = boxLabelVerticalAlign(element.visual);
@@ -232,7 +240,10 @@ function placeEditor(
     align: cssAlign(style.textAlign, "center"),
     bold: false,
     color: style.color,
-    padding: `${Math.max(0, (height - fontSize * LINE_HEIGHT) / 2)}px 4px`,
+    padding:
+      lineCount > 1
+        ? "6px 4px"
+        : `${Math.max(0, (height - fontSize * LINE_HEIGHT) / 2)}px 4px`,
   };
 }
 
@@ -252,12 +263,18 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
       getElementTypeDefinition(type)?.category === "edge"
     );
   };
-  const multiline = (): boolean =>
-    props.target.field === "text" ||
-    props.editor.store.get(props.target.id)?.type === "node.generic" ||
-    edgeLabel();
   const draft = textEditDraft(props.editor, props.target.id);
   const initial = draft?.value ?? "";
+  const multiline = (): boolean => {
+    const type = props.editor.store.get(props.target.id)?.type;
+    return (
+      props.target.field === "text" ||
+      type === "node.generic" ||
+      type === "shape.geo" ||
+      edgeLabel() ||
+      initial.includes("\n")
+    );
+  };
   const [conflict, setConflict] = createSignal(false);
   const conflictId = createUniqueId();
   const previouslyFocused =
@@ -281,11 +298,11 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
   const alignEditor = (): void => {
     if (done || !textarea || !multiline() || edgeLabel()) return;
     const element = props.editor.store.get(props.target.id);
-    // A node label is a box label (centred unless it opted in); a text note
-    // follows its own vertical alignment.
+    // Box labels (`node.generic`, `shape.geo`) default to centred unless they
+    // opted in; a text note follows its own vertical alignment.
     alignTextEditor(
       textarea,
-      element?.type === "node.generic"
+      element?.type === "node.generic" || element?.type === "shape.geo"
         ? boxLabelVerticalAlign(element.visual)
         : element?.visual.style?.verticalAlign,
     );

@@ -518,6 +518,7 @@
 .nodetto-text-editor-multiline {
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  overflow-y: auto;
 }
 
 /* Text note */

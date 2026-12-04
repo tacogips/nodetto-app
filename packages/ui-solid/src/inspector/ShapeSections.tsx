@@ -62,7 +62,7 @@ export function GeoSection(props: ElementSectionProps): JSX.Element {
         />
       </Field>
       <Field label="Label">
-        <TextInput
+        <TextArea
           label="Label"
           value={stringOf(semantic(), "label")}
           onCommit={(label) =>

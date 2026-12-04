@@ -90,3 +90,99 @@ for (const kind of ["actor", "service", "db"] as const) {
   host.remove();
   console.log(`ok participant ${kind}`);
 }
+
+{
+  const editor = new Editor();
+  const id = editor.createElement("shape.geo", {
+    semantic: { geo: "rect", label: "Line 1\nLine 2\nLine 3" },
+    visual: { x: 40, y: 50, width: 180, height: 120 },
+  });
+  const box = editor.getBounds(id);
+  assert.ok(box);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const [editing, setEditing] = createSignal(true);
+  const dispose = render(
+    () => (
+      <Show when={editing()}>
+        <TextEditor
+          editor={editor}
+          target={{ id, field: "label" }}
+          onDone={() => setEditing(false)}
+        />
+      </Show>
+    ),
+    host,
+  );
+  const textarea = host.querySelector("textarea");
+  assert.ok(textarea);
+  assert.equal(textarea.value, "Line 1\nLine 2\nLine 3");
+  assert.ok(
+    textarea.classList.contains("nodetto-text-editor-multiline"),
+    "shape.geo editor should be multiline",
+  );
+  assert.equal(textarea.getAttribute("wrap"), "soft");
+  assert.equal(Number.parseFloat(textarea.style.height), box.height);
+  // Shift+Enter keeps the editor open for inserting a newline.
+  textarea.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      shiftKey: true,
+      bubbles: true,
+    }),
+  );
+  await Promise.resolve();
+  assert.ok(host.querySelector("textarea"), "Shift+Enter must not close");
+  // Enter commits and preserves newlines.
+  textarea.value = "Line 1\nLine 2\nLine 3\nLine 4";
+  textarea.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  assert.equal(editor.getText(id), "Line 1\nLine 2\nLine 3\nLine 4");
+  await Promise.resolve();
+  assert.equal(host.querySelector("textarea"), null);
+  dispose();
+  host.remove();
+  console.log("ok shape.geo multiline");
+}
+
+{
+  const editor = new Editor();
+  const id = editor.createElement("frame", {
+    semantic: { name: "Review\nApproval\nDispatch" },
+    visual: { x: 40, y: 50, width: 180, height: 100 },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const [editing, setEditing] = createSignal(true);
+  const dispose = render(
+    () => (
+      <Show when={editing()}>
+        <TextEditor
+          editor={editor}
+          target={{ id, field: "name" }}
+          onDone={() => setEditing(false)}
+        />
+      </Show>
+    ),
+    host,
+  );
+  const textarea = host.querySelector("textarea");
+  assert.ok(textarea);
+  assert.equal(textarea.value, "Review\nApproval\nDispatch");
+  assert.ok(textarea.classList.contains("nodetto-text-editor-multiline"));
+  assert.ok(
+    Number.parseFloat(textarea.style.height) > 40,
+    `expected multi-line height > 40, got ${textarea.style.height}`,
+  );
+  assert.equal(textarea.style.paddingTop, "6px");
+  textarea.value = "Review\nFinal\nDispatch";
+  textarea.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  );
+  assert.equal(editor.getText(id), "Review\nFinal\nDispatch");
+  await Promise.resolve();
+  dispose();
+  host.remove();
+  console.log("ok generic multiline label");
+}
