@@ -119,6 +119,7 @@ not proofs.
 | B6 | Overlap: box bounds are integers (sketch grid values in nanometres, at most `Number.MAX_SAFE_INTEGER / 2`), so every comparison is exact. |
 | B7 | Sorting: `Array.prototype.sort` with a comparator that is a strict total order returns the unique sorted order, which the model computes with its own sort and the same comparator. |
 | B8 | Undo store model: an element is reduced to its id and one integer value (`visual.x`). Only the failures that depend on presence are modelled (create of an existing id, update of a missing id); element validation, references, cascades and pages are outside the model and the conformance test uses elements for which they are inert. |
+| B9 | Serve mode (`Nodetto.Serve`): wire paths, tokens, and HTTP `Host`/`Origin` headers are modelled as Lean `String` values over valid Unicode scalar values. Path and token length caps are measured strictly in **UTF-8 bytes** (`utf8ByteLen` in Lean, `new TextEncoder().encode(s).length` / `Buffer.byteLength(s, "utf8")` in TypeScript, and `str::len` in Rust, matching `crates/native/src/attachments.rs`); on valid Unicode scalar strings all three agree identically, including multibyte characters (`\u00e9`, `\u6f22`, and surrogate-pair-escaped supplementary scalars in `serve.json`). ASCII case folding (`asciiLower`) matches `to_ascii_lowercase` in Rust and ASCII folding in TypeScript. Scope boundary: Lean proves **logical** segment-prefix confinement (`isWithinRoot`, `isStrictDescendant`, `resolveAttachment_confined`) on normalized segment lists; **physical** filesystem confinement is an unproved host-adapter contract that binds each route to its own pinned root (`assets_fd`/`assets_handle` for `publicStatic` static SPA reads; `root_fd`/`root_handle` for workspace API routes, with attachments confined beneath `<docDir>`) and enforces **kernel-level confinement through commit** on every supported OS in BOTH `serve_fs.rs` (`libc` on Unix, `windows-sys` on Windows) and `serve-fs.ts` (`bun:ffi` on macOS, Linux, and Windows, zero external packages): on **macOS (XNU)**, all reads, independent `openat`+`fdopendir` listings (`O_NOFOLLOW_ANY | O_RESOLVE_BENEATH`), staged directory creations (`mkdirat(root_fd, ...)` + `renameatx_np`), temp staging (`openat` with `O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_RESOLVE_BENEATH`), replacement/create-only commits (`renameatx_np` with `RENAME_NOFOLLOW_ANY | RENAME_RESOLVE_BENEATH` and `RENAME_EXCL`), and cleanups (`unlinkat` with `AT_SYMLINK_NOFOLLOW_ANY | AT_RESOLVE_BENEATH`) anchor directly to `assets_fd`/`root_fd` so XNU enforces no-symlink and beneath-root confinement inside the VFS lock through commit; on **Linux (kernel >= 5.13)**, an unprivileged outer **Landlock** VFS ruleset (`root_fd` read-write, `assets_fd` read-only, failing closed if unavailable) is installed at startup before serving or starting watcher threads, paired with `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS)` and `renameat2(0 | RENAME_NOREPLACE)`, AND attachment creation/publication (`POST /api/attachments`) executes inside a short-lived, single-use thread (`std::thread::spawn` in Rust; in-memory `Blob` `Worker` with pre-resolved `CFunction` pointers in Bun) that stacks **two Landlock domains** (`root_fd` ∩ `doc_dir_fd`) so the Linux kernel VFS enforces BOTH workspace confinement AND owning-document-directory confinement inside the VFS lock through commit (rejecting sibling-document-directory attachment relocations inside the workspace with `EACCES`); on **Windows**, pinned intermediate directory handles omit `FILE_SHARE_DELETE` (blocking concurrent moves/deletes through commit) paired with `NtCreateFile(FILE_OPEN_REPARSE_POINT)`, `GetFinalPathNameByHandleW`, `NtQueryDirectoryFile`, and `SetFileInformationByHandle` (`FileRenameInfo` with `ReplaceIfExists` true/false and `FileDispositionInfo`). Constant-time token comparison equals string equality (`==`), monotonic timestamps are modelled as `Nat` milliseconds (`nowMs`), file content digests are modelled as `String` (SHA-256 hex in runtime), and `WatchState`/`onFsEvent` models a single client subscription (`clientId`) instantiated independently per browser subscription on the server. |
 
 ## 4. Module list
 
@@ -132,6 +133,8 @@ not proofs.
 | `Nodetto.Undo` | `undo.json` | `vectors-undo` | `packages/core/src/history.ts`, `packages/core/src/commands.ts` (`applyCommands`) | `packages/core/src/history.formal.test.ts` |
 | `Nodetto.Merge` | `merge.json` | `vectors-merge` | `packages/core/src/document-merge.ts` (`mergeValue`, `mergeById`) | `packages/core/src/document-merge.formal.test.ts` |
 | `Nodetto.Overlap` | `overlap.json` | `vectors-overlap` | `packages/core/src/cad/loops.ts` (`overlappingPairs`) | `packages/core/src/cad/loops.formal.test.ts` |
+| `Nodetto.CadEnclosure` | `cad-enclosure.json` | `vectors-cad-enclosure` | `packages/ir/src/page-content.ts`, `packages/core/src/cad/enclosure.ts` | `packages/core/src/cad/enclosure.formal.test.ts` |
+| `Nodetto.Serve` | `serve.json` | `vectors-serve` | `apps/cli/src/serve-policy.ts`, `apps/cli/native/src/serve_policy.rs` | `apps/cli/src/serve-policy.formal.test.ts`, `apps/cli/native/src/serve_policy.rs` (`#[test]`) |
 
 `Nodetto.ZOrder` imports `Nodetto.Fractional` (key generation). No other
 module imports another.
@@ -1167,6 +1170,217 @@ theorem pcb_enclosure_vertical_stack (inp : PcbEnclosureInput) (d : PcbEnclosure
     d.baseOffsetZ + inp.floorThickness + inp.standoffHeight = 0
 ```
 
+### 6.10 Serve mode policy (`design-serve-mode.md`, `apps/cli/src/serve-policy.ts`, `apps/cli/native/src/serve_policy.rs`)
+
+`Nodetto.Serve` models the pure security, path-confinement, CLI bind-policy, and
+watch/self-write suppression rules shared by both the Bun CLI
+(`apps/cli/src/serve-policy.ts`) and the native Rust CLI
+(`apps/cli/native/src/serve_policy.rs`) under bridging assumption B9. Zero open
+statements are permitted in `Nodetto.Serve`.
+
+Model:
+
+```text
+def maxRelPathBytes : Nat := 1024
+def maxTokenBytes : Nat := 256
+def selfWriteWindowMs : Nat := 500
+
+def charUtf8Bytes (c : Char) : Nat :=
+  let n := c.toNat
+  if n ≤ 0x7F then 1
+  else if n ≤ 0x7FF then 2
+  else if n ≤ 0xFFFF then 3
+  else 4
+def utf8ByteLen (s : String) : Nat :=
+  s.toList.foldl (fun acc c => acc + charUtf8Bytes c) 0
+def asciiLowerChar (c : Char) : Char
+def asciiLower (s : String) : String
+def isSafeSegmentChar (c : Char) : Bool
+  -- c.toNat >= 0x20 && c.toNat != 0x7F && c != '/' && c != '\\' && c != ':'
+def isValidSegment (seg : String) : Bool
+  -- !seg.isEmpty && seg != "." && seg != ".." && seg.toList.all isSafeSegmentChar
+def isValidAttachmentSegment (seg : String) : Bool
+  -- isValidSegment seg, no '%', '?', '#', and no leading/trailing ASCII whitespace
+def normalizeRelPath (raw : String) (allowEmpty : Bool) : Option (List String)
+  -- rejects utf8ByteLen raw > maxRelPathBytes (1024 UTF-8 bytes)
+def normalizeAttachmentPath (raw : String) : Option (List String)
+  -- rejects raw.isEmpty || utf8ByteLen raw > maxRelPathBytes (1024 UTF-8 bytes)
+def isWithinRoot : List String → List String → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | r :: rs, t :: ts => (r == t) && isWithinRoot rs ts
+def isStrictDescendant (root target : List String) : Bool :=
+  isWithinRoot root target && decide (root.length < target.length)
+def resolveInWorkspace (root : List String) (rawRel : String) (allowEmpty : Bool) : Option (List String)
+def resolveAttachmentInWorkspace (root : List String) (docRaw attRaw : String) : Option (List String)
+
+def canonicalHost (host : String) : String       -- strip outer '[' ']' if paired, then asciiLower
+def isLoopbackHost (host : String) : Bool        -- canonicalHost in {"127.0.0.1", "localhost", "::1"}
+def isWildcardHost (host : String) : Bool        -- canonicalHost in {"0.0.0.0", "::"}
+def isValidTokenChar (c : Char) : Bool           -- 0x21 <= c.toNat && c.toNat <= 0x7E
+def isValidToken (tok : String) : Bool           -- !tok.isEmpty && utf8ByteLen tok <= maxTokenBytes && all isValidTokenChar
+
+structure ServeConfigInput where
+  host : String
+  port : Nat
+  token : Option String
+  readonly : Bool
+
+inductive ConfigError | emptyHost | portOutOfRange | nonLoopbackRequiresToken | invalidToken
+
+structure ServePolicy where
+  bindHost : String
+  boundPort : Nat
+  loopback : Bool
+  wildcard : Bool
+  readonly : Bool
+  discloseTokenInBootstrap : Bool
+
+def validateServeConfig (inp : ServeConfigInput) : Except ConfigError ServePolicy
+
+structure HostPort where
+  host : String
+  port : Option Nat
+
+inductive HttpMethod | get | head | post | put | delete | options | other
+inductive RouteClass | publicStatic | bootstrap | apiRead | apiSession | apiMutate | apiEvents
+inductive AuthDecision | allow | denyHost | denyOrigin | denyToken | denyReadonly | denyMethod
+
+structure RequestContext where
+  method : HttpMethod
+  route : RouteClass
+  hostHeader : Option String
+  originHeader : Option String
+  headerToken : Option String
+  queryToken : Option String
+
+def parsePort (raw : String) : Option Nat        -- ASCII digits, no leading zero if len > 1, 1..=65535
+def parseHostPort (raw : String) : Option HostPort
+def parseOrigin (raw : String) : Option (String × HostPort)
+def isAllowedHost (pol : ServePolicy) (hp : HostPort) : Bool
+def isAllowedMethod (route : RouteClass) (method : HttpMethod) : Bool
+def authorizeRequest (pol : ServePolicy) (expectedToken : String) (req : RequestContext) : AuthDecision
+
+-- Per-client-subscription watch state (owned independently per browser clientId;
+-- recordSelfWrite applies only to the writing client's subscription, and onFsEvent
+-- is evaluated independently for each connected subscription).
+structure SelfWrite where
+  path : List String
+  digest : String
+  expiresAtMs : Nat
+
+structure WatchState where
+  watched : Option (List String)
+  lastSelfWrite : Option SelfWrite
+
+def watchSet (st : WatchState) (path : List String) : WatchState
+def watchClear (st : WatchState) : WatchState
+def recordSelfWrite (st : WatchState) (path : List String) (digest : String) (nowMs : Nat) : WatchState
+def onFsEvent (st : WatchState) (eventPath : List String) (eventDigest : String) (nowMs : Nat) : Bool × WatchState
+```
+
+```lean Nodetto.Serve
+theorem normalizeRelPath_no_traversal (raw : String) (allowEmpty : Bool) (segs : List String)
+    (h : normalizeRelPath raw allowEmpty = some segs) :
+    ∀ s ∈ segs, s ≠ "" ∧ s ≠ "." ∧ s ≠ ".." ∧ isValidSegment s = true
+
+theorem normalizeRelPath_nonempty_when_required (raw : String) (segs : List String)
+    (h : normalizeRelPath raw false = some segs) :
+    segs ≠ []
+
+theorem isWithinRoot_iff_prefix (root target : List String) :
+    isWithinRoot root target = true ↔ root <+: target
+
+theorem resolveInWorkspace_confined (root : List String) (raw : String) (allowEmpty : Bool)
+    (resolved : List String) (h : resolveInWorkspace root raw allowEmpty = some resolved) :
+    isWithinRoot root resolved = true
+
+theorem resolveInWorkspace_file_strict (root : List String) (raw : String) (resolved : List String)
+    (h : resolveInWorkspace root raw false = some resolved) :
+    isStrictDescendant root resolved = true
+
+theorem resolveAttachment_confined (root : List String) (docRaw attRaw : String)
+    (resolved : List String) (h : resolveAttachmentInWorkspace root docRaw attRaw = some resolved) :
+    isStrictDescendant root resolved = true ∧
+      ∃ docSegs, normalizeRelPath docRaw false = some docSegs ∧
+        isStrictDescendant (root ++ docSegs.dropLast) resolved = true
+
+theorem non_loopback_requires_token (inp : ServeConfigInput)
+    (hnot : isLoopbackHost inp.host = false) (hnone : inp.token = none) :
+    ∃ e, validateServeConfig inp = .error e
+
+theorem non_loopback_never_discloses_bootstrap_token (inp : ServeConfigInput) (pol : ServePolicy)
+    (h : validateServeConfig inp = .ok pol) (hnot : pol.loopback = false) :
+    pol.discloseTokenInBootstrap = false
+
+theorem port_within_u16 (inp : ServeConfigInput) (pol : ServePolicy)
+    (h : validateServeConfig inp = .ok pol) :
+    pol.boundPort ≤ 65535
+
+theorem invalid_token_rejected (inp : ServeConfigInput) (tok : String)
+    (ht : inp.token = some tok) (hbad : isValidToken tok = false) :
+    ∃ e, validateServeConfig inp = .error e
+
+theorem authorize_rejects_missing_host (pol : ServePolicy) (tok : String) (req : RequestContext)
+    (h : req.hostHeader = none) :
+    authorizeRequest pol tok req = .denyHost
+
+theorem authorize_loopback_requires_loopback_host (pol : ServePolicy) (tok : String)
+    (req : RequestContext) (hlb : pol.loopback = true)
+    (hallow : authorizeRequest pol tok req = .allow) :
+    ∃ raw hp, req.hostHeader = some raw ∧ parseHostPort raw = some hp ∧
+      isLoopbackHost hp.host = true ∧ hp.port.getD 80 = pol.boundPort
+
+theorem authorize_rejects_cross_origin (pol : ServePolicy) (tok : String)
+    (req : RequestContext) (orig : String) (horig : req.originHeader = some orig)
+    (hallow : authorizeRequest pol tok req = .allow) :
+    ∃ raw hp ohp, req.hostHeader = some raw ∧ parseHostPort raw = some hp ∧
+      parseOrigin orig = some ("http", ohp) ∧
+      asciiLower ohp.host = asciiLower hp.host ∧
+      ohp.port.getD 80 = pol.boundPort
+
+theorem authorize_readonly_blocks_mutations (pol : ServePolicy) (tok : String)
+    (req : RequestContext) (hro : pol.readonly = true) (hmut : req.route = .apiMutate) :
+    authorizeRequest pol tok req ≠ .allow
+
+theorem authorize_api_requires_token (pol : ServePolicy) (tok : String) (req : RequestContext)
+    (hroute : req.route = .apiRead ∨ req.route = .apiSession ∨ req.route = .apiMutate)
+    (hallow : authorizeRequest pol tok req = .allow) :
+    req.headerToken = some tok
+
+theorem authorize_events_requires_token (pol : ServePolicy) (tok : String) (req : RequestContext)
+    (hroute : req.route = .apiEvents) (hallow : authorizeRequest pol tok req = .allow) :
+    req.headerToken = some tok ∨ req.queryToken = some tok
+
+theorem watch_unwatched_never_emits (st : WatchState) (path : List String) (digest : String)
+    (nowMs : Nat) (hw : st.watched = none) :
+    (onFsEvent st path digest nowMs).1 = false
+
+theorem watch_other_path_never_emits (st : WatchState) (w path : List String) (digest : String)
+    (nowMs : Nat) (hw : st.watched = some w) (hne : w ≠ path) :
+    (onFsEvent st path digest nowMs).1 = false
+
+theorem watch_self_write_suppressed (st : WatchState) (path : List String) (digest : String)
+    (writeMs eventMs : Nat) (hle : eventMs ≤ writeMs + selfWriteWindowMs) :
+    (onFsEvent (recordSelfWrite (watchSet st path) path digest writeMs) path digest eventMs).1 = false
+
+theorem watch_external_diff_emits (st : WatchState) (path : List String)
+    (selfDigest extDigest : String) (writeMs eventMs : Nat) (hne : selfDigest ≠ extDigest) :
+    (onFsEvent (recordSelfWrite (watchSet st path) path selfDigest writeMs) path extDigest eventMs).1 = true
+
+theorem watch_expired_emits (st : WatchState) (path : List String) (digest : String)
+    (writeMs eventMs : Nat) (hgt : writeMs + selfWriteWindowMs < eventMs) :
+    (onFsEvent (recordSelfWrite (watchSet st path) path digest writeMs) path digest eventMs).1 = true
+
+theorem watch_replace_ignores_old (st : WatchState) (oldPath newPath : List String)
+    (digest : String) (nowMs : Nat) (hne : newPath ≠ oldPath) :
+    (onFsEvent (watchSet st newPath) oldPath digest nowMs).1 = false
+
+theorem watch_clear_stops_events (st : WatchState) (path : List String) (digest : String)
+    (nowMs : Nat) :
+    (onFsEvent (watchClear st) path digest nowMs).1 = false
+```
+
 ## 7. Vectors
 
 Each `lake exe vectors-<file>` prints one JSON document to stdout,
@@ -1226,6 +1440,7 @@ congruential generator in Lean; no clock, no IO randomness):
 | `undo.json` | `history` {limit, ops: [push e / begin / end / abort / undo / redo / clear]} -> per op {ran, undoSize, redoSize, batching}; `applyCommands` {store, commands} -> {store, undo} or error |
 | `merge.json` | `mergeValue` {base, ours, theirs} -> {value, conflict}; `mergeById` {base, ours, theirs} -> {records, conflicts: [[id, reason]]} |
 | `overlap.json` | `overlappingPairs` {boxes} -> {tree, visits}: `tree` is true exactly when the model takes `Branch.tree`, and `visits` is the ordered visit list. The sweep axis is not written, because the TypeScript interface does not expose it; it is checked through `visits`. The generator must include at least 20 axis-discriminating cases, where `sweep boxes .x` and `sweep boxes .y` give different visit sequences and the model takes the sweep branch: at least 5 where X wins strictly, at least 5 where Y wins strictly, and at least 5 ties (`alongX = alongY`, where X is chosen). The generator fails if it cannot produce them. |
+| `serve.json` | `normalizeRelPath` {raw, allowEmpty} -> segments or null; `resolveInWorkspace` {root, raw, allowEmpty} -> segments or null; `resolveAttachmentInWorkspace` {root, docRaw, attRaw} -> segments or null; `isWithinRoot` {root, target} -> bool; `validateServeConfig` {host, port, token, readonly} -> ServePolicy or error code (`emptyHost`, `portOutOfRange`, `nonLoopbackRequiresToken`, `invalidToken`); `authorizeRequest` {policy, expectedToken, request} -> decision string (`allow`, `denyHost`, `denyOrigin`, `denyToken`, `denyReadonly`, `denyMethod`); `onFsEvent` {state, eventPath, eventDigest, nowMs} -> {emit, state} |
 
 Conformance tests (section 4 paths) read
 `formal/vectors/<file>.json` relative to `import.meta.url` with
@@ -1260,6 +1475,28 @@ implementation returns `out` for every case:
   sequence. The test does not re-implement the branch selector. A wrong axis
   choice fails on the axis-discriminating cases, and the crowded cases run
   the real tree branch.
+- Serve: both `apps/cli/src/serve-policy.formal.test.ts` (TypeScript,
+  `apps/cli/src/serve-policy.ts`) and the Rust unit test in
+  `apps/cli/native/src/serve_policy.rs` read `formal/vectors/serve.json` and
+  assert exact agreement with the Lean model for every case across all seven
+  functions (`normalizeRelPath`, `resolveInWorkspace`,
+  `resolveAttachmentInWorkspace`, `isWithinRoot`, `validateServeConfig`,
+  `authorizeRequest`, `onFsEvent`), including traversal attempts (`..`,
+  leading/trailing slashes, backslashes, NUL/control chars, colons,
+  `%`/`?`/`#` in attachments), **escaped Unicode UTF-8 byte-length boundary
+  cases** (serialized as ASCII `\uXXXX` and UTF-16 surrogate pairs by
+  `Nodetto.Serve.Vectors`, covering BOTH `normalizeRelPath` and
+  `resolveAttachmentInWorkspace` at and over the 1,024 UTF-8 byte cap—e.g.,
+  512 vs 513 two-byte `'é'` scalars = 1,024 vs 1,026 bytes, ten segments of
+  56 `'é'` joined by `'/'` = 569 scalars / 1,129 UTF-8 bytes rejected, plus
+  3-byte `'漢'` and 4-byte `U+1F680` cases that distinguish UTF-8 byte length
+  from Unicode scalar count and UTF-16 code units), sibling prefix traps
+  (`["tmp","ws"]` vs `["tmp","ws2"]`), loopback vs non-loopback binds, IPv6
+  bracketed hosts (`[::1]:4747`), cross-origin and `"null"` `Origin` headers,
+  missing/wrong tokens, punctuation-bearing valid tokens
+  (`local+demo%20&a=b`), query-token rejection on non-SSE routes, `--readonly`
+  mutation blocking, and per-subscription self-write suppression boundary
+  timestamps (`writeMs + 500` vs `writeMs + 501`) and digest differences.
 
 These tests run in the ordinary `bun test` (and so in `mise run test`); they
 need only the committed JSON, not Lean.
