@@ -60,6 +60,9 @@ associations.
   [Appearance](docs/editing.md#appearance).
 - **Command line and MCP**: an AI agent edits a document while the desktop app
   shows its changes live. See [Command line](docs/cli.md).
+- **Local browser serve mode**: run `nodetto-cli serve` to view and edit local
+  workspace `.jsonl` diagrams in a web browser with live reload, read-only mode,
+  and workspace confinement. See [Serve mode](docs/serve-mode.md).
 
 | Edit an imported board | Export it back to Gerber |
 | --- | --- |
@@ -101,7 +104,11 @@ nodetto-cli export schema.jsonl --format png --output schema.png
 nodetto-cli ddl schema.jsonl --dialect postgresql --check schema.sql
 nodetto-cli gerber import board-gerbers.zip --output board.jsonl
 nodetto-cli pcb import board.kicad_pcb --output board.jsonl
+nodetto-cli serve ./diagrams --open
 ```
+
+See [Serve mode](docs/serve-mode.md) for local browser editing flags, security
+options (`--host`, `--token`, `--readonly`), and asset discovery.
 
 ## KiCad PCB boards
 

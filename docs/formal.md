@@ -90,6 +90,29 @@ The specification column identifies the section and model; each theorem name des
 | `shell_radius_safe` | [6.9](../design-docs/specs/design-formal-verification.md) (CadEnclosure) | `computeShellSpec` | proved |
 | `pcb_enclosure_clearance` | [6.9](../design-docs/specs/design-formal-verification.md) (CadEnclosure) | `computePcbEnclosureDims` | proved |
 | `pcb_enclosure_vertical_stack` | [6.9](../design-docs/specs/design-formal-verification.md) (CadEnclosure) | `computePcbEnclosureDims` | proved |
+| `normalizeRelPath_no_traversal` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `normalizeRelPath` | proved |
+| `normalizeRelPath_nonempty_when_required` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `normalizeRelPath` | proved |
+| `isWithinRoot_iff_prefix` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `isWithinRoot` | proved |
+| `resolveInWorkspace_confined` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `resolveInWorkspace` | proved |
+| `resolveInWorkspace_file_strict` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `resolveInWorkspace` | proved |
+| `resolveAttachment_confined` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `resolveAttachmentInWorkspace` | proved |
+| `non_loopback_requires_token` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `validateServeConfig` | proved |
+| `non_loopback_never_discloses_bootstrap_token` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `validateServeConfig` | proved |
+| `port_within_u16` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `validateServeConfig` | proved |
+| `invalid_token_rejected` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `validateServeConfig` | proved |
+| `authorize_rejects_missing_host` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `authorizeRequest` | proved |
+| `authorize_loopback_requires_loopback_host` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `authorizeRequest` | proved |
+| `authorize_rejects_cross_origin` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `authorizeRequest` | proved |
+| `authorize_readonly_blocks_mutations` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `authorizeRequest` | proved |
+| `authorize_api_requires_token` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `authorizeRequest` | proved |
+| `authorize_events_requires_token` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `authorizeRequest` | proved |
+| `watch_unwatched_never_emits` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `onFsEvent` | proved |
+| `watch_other_path_never_emits` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `onFsEvent` | proved |
+| `watch_self_write_suppressed` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `recordSelfWrite`, `onFsEvent` | proved |
+| `watch_external_diff_emits` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `recordSelfWrite`, `onFsEvent` | proved |
+| `watch_expired_emits` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `recordSelfWrite`, `onFsEvent` | proved |
+| `watch_replace_ignores_old` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `watchSet`, `onFsEvent` | proved |
+| `watch_clear_stops_events` | [6.10](../design-docs/specs/design-formal-verification.md) (Serve) | `watchClear`, `onFsEvent` | proved |
 
 ## Trust assumptions
 
@@ -103,6 +126,7 @@ The trusted base is the Lean 4.36.0 kernel and `propext`, `Classical.choice`, an
 - B6: Overlap bounds are integers within half the JavaScript maximum safe integer.
 - B7: JavaScript sort with a strict total comparator returns the same unique sorted order as the model.
 - B8: Undo models ids and one integer value, with presence-dependent failures only; validation, references, cascades and pages are outside it.
+- B9: Serve mode models wire paths, tokens, and HTTP `Host`/`Origin` headers as valid Unicode scalar strings with UTF-8 byte length caps (`1024` bytes for paths, `256` bytes for tokens) and ASCII case folding, matching TypeScript (`serve-policy.ts`) and Rust (`serve_policy.rs`). Constant-time token comparison equals string equality, monotonic timestamps are `Nat` milliseconds, content digests are strings, and `WatchState` models one independent per-client subscription (`clientId`). Lean proves logical segment-prefix confinement only; physical filesystem confinement, symlink/reparse-point rejection, root-overlap topology isolation, and nested-SPA trust pinning are host-adapter contracts enforced in `serve-fs.ts` and `serve_fs.rs`.
 
 ## Findings and decisions
 
@@ -125,6 +149,8 @@ The trusted base is the Lean 4.36.0 kernel and `propext`, `Classical.choice`, an
 Everything outside the models, including the open statements above: `planZOrder` and `planElementOrder`; element validation, references and pages in `applyCommands`; `canonicalize`; `inspectNmesh`; IEEE conformance of `crc32` beyond the vector check `123456789` → `0xCBF43926`; `parseCsv`; floating-point behavior of `rotatePoint`; history listeners; and record filtering and integrity passes of `mergeDocuments`.
 
 All of `mergeDocumentVersions`, including its recursive `value` and `records` routines, nested both-added policy and conflict reporting, is outside the proofs. For example, when both sides add page `q` with extensions `{ours: 1}` and `{theirs: 2}`, live `mergeDocuments` keeps ours and reports `both-changed`, whereas `mergeDocumentVersions` keeps both fields without conflict.
+
+For `Nodetto.Serve`, only the pure logical policy (`serve-policy.ts` and `serve_policy.rs`) is formally proved. Physical filesystem confinement and host-adapter behavior in `serve-fs.ts`, `serve_fs.rs`, `serve-watch.ts`, `serve_watch.rs`, `serve-server.ts`, and `serve.rs` are outside the Lean proofs and are instead verified by platform unit tests and live E2E parity tests: OS symlink and reparse-point rejection, startup root-overlap topology checks, nested-SPA transitive reference-graph `staticSnapshot` capture and out-of-workspace SHA-256 trust-pin verification, macOS XNU `*_NOFOLLOW_ANY | *_RESOLVE_BENEATH` and `RENAME_EXCL` syscalls, Linux Landlock ABI >= 2 rulesets with `openat2`/`renameat2` and stacked attachment threads/workers, Windows non-`FILE_SHARE_DELETE` handle pinning with `NtCreateFile`/`FileRenameInfo`/`FileDispositionInfo`, HTTP/SSE transport parsing, constant-time token comparison timing properties, and browser frontend wiring.
 
 ## Known limitations of the conformance evidence
 
