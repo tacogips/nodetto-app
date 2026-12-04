@@ -560,7 +560,11 @@ export class DocumentSession {
       return false;
     // An explicit Save As may have chosen a path while allocation was pending.
     path = this.current.filePath ?? path;
-    const written = await this.write(path, true);
+    const written = await this.write(
+      path,
+      true,
+      firstSave && this.current.filePath === null,
+    );
     const stale = () =>
       generation !== this.documentGeneration || this.current.filePath !== path;
     if (written && firstSave && !stale()) {
@@ -594,13 +598,19 @@ export class DocumentSession {
    * serialized later, so without it a write queued for one document would
    * write whatever document the session held by the time its turn came.
    */
-  private write(path: string, automatic = false): Promise<boolean> {
+  private write(
+    path: string,
+    automatic = false,
+    createOnly = false,
+  ): Promise<boolean> {
     const generation = this.documentGeneration;
     // Which banner, if any, this write is an answer to.
     const answering = this.current.conflict;
     const queued = this.writes.then(
-      () => this.performWrite(path, generation, answering, automatic),
-      () => this.performWrite(path, generation, answering, automatic),
+      () =>
+        this.performWrite(path, generation, answering, automatic, createOnly),
+      () =>
+        this.performWrite(path, generation, answering, automatic, createOnly),
     );
     this.writes = queued;
     return queued;
@@ -611,6 +621,7 @@ export class DocumentSession {
     generation: number,
     answering: SessionConflict | null,
     automatic: boolean,
+    createOnly: boolean,
   ): Promise<boolean> {
     if (automatic && !this.canAutosave()) return false;
     if (generation !== this.documentGeneration) {
@@ -670,7 +681,11 @@ export class DocumentSession {
 
     this.patch({ status: "saving", error: null });
     try {
-      await this.backend.writeDocument(path, text);
+      if (createOnly && automatic && this.current.filePath === null) {
+        await this.backend.writeDocument(path, text, { createOnly: true });
+      } else {
+        await this.backend.writeDocument(path, text);
+      }
     } catch (error) {
       this.fail(`could not save ${baseName(path)}: ${describeError(error)}`);
       return false;

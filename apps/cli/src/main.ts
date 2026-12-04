@@ -21,6 +21,20 @@ if (args[0] === "mcp" && args.length === 1) {
     );
     process.exitCode = EXIT_ERROR;
   }
+} else if (
+  args[0] === "serve" &&
+  !args.slice(1).includes("--help") &&
+  !args.slice(1).includes("-h")
+) {
+  try {
+    const { runServeCommand } = await import("./serve-server.ts");
+    process.exitCode = await runServeCommand(args.slice(1));
+  } catch (cause) {
+    process.stderr.write(
+      `nodetto-cli serve: ${cause instanceof Error ? cause.message : String(cause)}\n`,
+    );
+    process.exitCode = EXIT_ERROR;
+  }
 } else {
   let result: CommandResult;
   try {

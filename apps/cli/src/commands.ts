@@ -1119,6 +1119,10 @@ function dispatchCli(
       return fail(
         `mcp takes no options. Start the stdio server with nodetto-cli mcp.\n\n${helpFor("mcp")}`,
       );
+    case "serve":
+      return fail(
+        "serve starts a long-lived HTTP server and must be run directly from the terminal, not inside MCP. Run nodetto-cli help serve for usage.",
+      );
     case "merge":
       return mergeCommand(io, rest);
     case "ddl":

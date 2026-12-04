@@ -1,0 +1,444 @@
+{
+  "taskId": "serve-s1015",
+  "workflowMode": "issue-resolution",
+  "workflowExecutionId": "gemini-neon-terra-design-and-implement-review-loop-session-1015",
+  "implementationBranch": "feat/serve-mode",
+  "baseBranch": "feat/serve-mode",
+  "remote": "origin",
+  "gitPush": false,
+  "originalHead": "5d0951834431f2e4750eb9a6c7ffe927dd975a5d",
+  "designDocPaths": [
+    "design-docs/specs/design-serve-mode.md",
+    "design-docs/specs/design-formal-verification.md"
+  ],
+  "evidenceRoot": "tmp/serve-s1015",
+  "acceptedDependencies": [
+    {
+      "planId": "serve-01-formal-model",
+      "planPath": "impl-plans/active/serve-01-formal-model.md",
+      "commit": "e9e3f239cced1f3c8c55dd1de9af42882458cde4",
+      "provides": "formal/Nodetto/Serve/Model.lean, formal/Nodetto/Serve/Vectors.lean, formal/Nodetto/Serve.lean, formal/lakefile.toml, formal/vectors/serve.json"
+    },
+    {
+      "planId": "serve-02-formal-proofs",
+      "planPath": "impl-plans/active/serve-02-formal-proofs.md",
+      "commit": "5d0951834431f2e4750eb9a6c7ffe927dd975a5d",
+      "provides": "formal/Nodetto/Serve/Theorems.lean (23/23 theorems, 0 open statements), formal/Nodetto/Serve.lean, formal/Nodetto.lean, formal/scripts/audit.ts"
+    },
+    {
+      "planId": "serve-03-bun-policy-args",
+      "planPath": "impl-plans/active/serve-03-bun-policy-args.md",
+      "commit": "5d0951834431f2e4750eb9a6c7ffe927dd975a5d",
+      "provides": "apps/cli/src/serve-policy.ts, apps/cli/src/serve-policy.formal.test.ts, apps/cli/src/serve-args.ts, apps/cli/src/serve-args.test.ts"
+    },
+    {
+      "planId": "serve-05-native-deps-policy",
+      "planPath": "impl-plans/active/serve-05-native-deps-policy.md",
+      "commit": "5d0951834431f2e4750eb9a6c7ffe927dd975a5d",
+      "provides": "apps/cli/native/Cargo.toml, Cargo.lock (with authorized httpdate 1.0.3), apps/cli/native/src/serve_policy.rs, apps/cli/native/src/main.rs"
+    },
+    {
+      "planId": "serve-09-desktop-session-hook",
+      "planPath": "impl-plans/active/serve-09-desktop-session-hook.md",
+      "commit": "e9e3f239cced1f3c8c55dd1de9af42882458cde4",
+      "provides": "apps/desktop/src/file/backend.ts, apps/desktop/src/file/session.ts, apps/desktop/src/file/backend.test.ts, apps/desktop/src/file/session.test.ts"
+    },
+    {
+      "planId": "serve-10-desktop-picker-dialog",
+      "planPath": "impl-plans/active/serve-10-desktop-picker-dialog.md",
+      "commit": "e9e3f239cced1f3c8c55dd1de9af42882458cde4",
+      "provides": "apps/desktop/src/shell/WorkspaceFileDialog.tsx, apps/desktop/src/shell/WorkspaceFileDialog.css, apps/desktop/src/shell/WorkspaceFileDialog.test.ts"
+    },
+    {
+      "planId": "serve-11-desktop-serve-backend",
+      "planPath": "impl-plans/active/serve-11-desktop-serve-backend.md",
+      "commit": "5d0951834431f2e4750eb9a6c7ffe927dd975a5d",
+      "provides": "apps/desktop/src/file/serve-backend.ts, apps/desktop/src/file/serve-backend.test.ts"
+    }
+  ],
+  "reviewContext": {
+    "issueReference": "feat/serve-mode@5d09518 (nodetto-cli serve mode final continuation)",
+    "userProblem": "Complete the final 7 implementation plans for nodetto serve mode (nodetto-cli serve) on branch feat/serve-mode (serve-04a-bun-fs, serve-04b-bun-watch, serve-06-native-fs, serve-07-bun-server-wiring, serve-08-native-server-wiring, serve-12-desktop-app-wiring, serve-13-e2e-parity-docs), continuing from Wave 2 HEAD (5d0951834431f2e4750eb9a6c7ffe927dd975a5d) where the design specs, all 23 Nodetto.Serve Lean 4 proofs, Wave 1, and Wave 2 are already committed.",
+    "requiredOutcomes": [
+      "Both Bun CLI (apps/cli/src) and native Rust nodetto-cli (apps/cli/native) implement nodetto-cli serve [path] [--host] [--port] [--open|--no-open] [--readonly] [--assets-dir] [--token] with kernel-enforced operation-bound workspace, static-asset, and attachment confinement, root-overlap topology enforcement with immutable startup staticSnapshot + out-of-workspace SHA-256 build trust pin (strictly zero filesystem writes in --readonly mode), Host/Origin/token/readonly authorization, exact security headers, confined descriptor-bound change detection (zero pathname OS watcher registration) with per-client SSE and SHA-256 self-write suppression, and clean SIGINT/SIGTERM shutdown.",
+      "In serve-08-native-server-wiring, temporary #![allow(dead_code)] is removed from apps/cli/native/src/serve_policy.rs once serve_fs.rs, serve_watch.rs, and serve.rs consume it, and CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo clippy -p nodetto-cli --all-targets -- -D warnings and cargo build --locked --release -p nodetto-cli pass cleanly.",
+      "apps/desktop automatically detects serve mode outside Tauri (!isTauri()), wires createServeFileBackend, createServeLaunchBackend, WorkspaceFileDialog for Open/Save As, optional token prompt, and readonlyMode UI gating (including SettingsDialog autosave guard without mutating localStorage) while keeping Tauri desktop startup synchronous and unchanged.",
+      "Live HTTP end-to-end tests in apps/cli/src/serve-e2e.test.ts verify both Bun CLI and native Rust nodetto-cli serve (via NODETTO_CLI_TEST_BINARY) across all root topologies, security checks, attachments, create-only collisions, multi-tab SSE watches/reconnects, and SIGINT/SIGTERM shutdown.",
+      "MISE_AUTO_INSTALL=false formal/scripts/audit exits 0 with 0 open statements in Nodetto.Serve and all vectors matching, docs/serve-mode.md, docs/formal.md (preserving pre-existing Nmesh/Overlap open statements verbatim), and README.md are complete, and final integration (bun run typecheck, bash .agents/scripts/lint-ts.sh, CARGO_TERM_QUIET=true cargo test --workspace, MISE_AUTO_INSTALL=false mise run test-cli) passes with zero regressions."
+    ],
+    "nonGoals": [
+      "Never add cloud sync server code, cloud auth/OAuth/billing logic, Cloudflare Worker/D1/R2 deployment config, or secrets in this public nodetto-app repository.",
+      "Do not add multi-user Yjs/WebSocket collaboration, TLS termination, reverse-proxy hosting, or a server-side export writer.",
+      "Do not bump SCHEMA_VERSION or break existing Tauri desktop behavior, existing CLI commands, MCP stdio server, or existing tests.",
+      "Do not touch pre-existing Nmesh or Overlap Lean modules or their 3 baseline open statements in docs/formal.md.",
+      "Do not modify apps/cli/native/Cargo.toml or Cargo.lock in the remaining 7 plans (httpdate 1.0.3 is already committed on Wave 2 HEAD 5d09518 and authorized).",
+      "Do not push to remote or rewrite git history."
+    ],
+    "constraints": [
+      "Work only inside /Users/taco/gits/tacogips/nodetto-app-serve on branch feat/serve-mode. Never push (gitPush is false).",
+      "Follow AGENTS.md: English only, no emojis, strict typing, run all cargo commands with CARGO_TERM_QUIET=true and CARGO_TARGET_DIR=target/serve-cli, and run rustfmt after Rust changes.",
+      "Always run mise and formal/scripts/audit commands with MISE_AUTO_INSTALL=false, and use $HOME/.cargo/bin for cargo, rustfmt, and clippy.",
+      "Keep shared packages (packages/ir, packages/core, packages/io, packages/collab) runtime sources compatible with noUncheckedIndexedAccess; do not run ad-hoc tsc --noUncheckedIndexedAccess over packages/ui-solid, apps/desktop, or unrelated test files.",
+      "Every plan verification command must exit 0 and execute at least one test once that plan lands; for native CLI E2E parity tests build first with CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo build --locked --release -p nodetto-cli and set NODETTO_CLI_TEST_BINARY=$(pwd)/target/serve-cli/release/nodetto-cli.",
+      "Parallel branches share one working tree: keep per-plan verification focused (bun test <paths>, CARGO_TERM_QUIET=true cargo test -p nodetto-cli ...), run at most two cargo test or bun test processes concurrently, and reserve workspace-wide bun run typecheck and mise run verify for final integration.",
+      "Record pre/post git hash-object digests, executed commands, exit codes, and complete log paths under tmp/serve-s1015/<planId>/ in each plan's impl-plans/progress/<planId>.md. Never leave *.test.ts files under target/ or tmp/."
+    ],
+    "designDecisionsAndRationale": [
+      {
+        "decision": "Enforce workspace, static-asset, and attachment confinement at the OS kernel level per operation in both Bun (bun:ffi) and native Rust (libc/windows-sys).",
+        "rationale": "Closes TOCTOU symlink-swap, directory-relocation, and sibling-document-directory attachment races through commit across macOS XNU, Linux Landlock ABI >= 2 + openat2/renameat2, and Windows NT handles without external packages."
+      },
+      {
+        "decision": "Enforce startup root-overlap topology rules with transitive index.html reference-graph staticSnapshot and out-of-workspace SHA-256 trust pin that performs zero filesystem writes in --readonly mode.",
+        "rationale": "Rejects equal roots and asset-ancestor overlaps with exit 2, prevents unreferenced files such as assets/private.svg from being served, fails closed across restart if referenced assets are tampered with, and guarantees zero disk writes under --readonly even when NODETTO_SERVE_TRUST_DIR is absent or unwritable."
+      },
+      {
+        "decision": "Use confined descriptor-bound change detection (resolveWatchTarget + 4-way probeWatchedFile) with zero pathname OS watcher registration (no node:fs.watch and no notify registration).",
+        "rationale": "Eliminates pathname watch registration TOCTOU and foreign-directory events, keeps leafDenied scoped strictly to its affected path so sibling tabs stay live, reserves parent-wide teardown for parentDenied, and preserves genuine in-workspace deletion notifications."
+      },
+      {
+        "decision": "Use hyper 1 + hyper-util + http-body-util + tokio (net/sync/time, no tokio/signal) + libc self-pipe (Unix) / windows-sys SetConsoleCtrlHandler (Windows) with authorized httpdate 1.0.3 already locked on HEAD.",
+        "rationale": "Preserves offline --locked builds and keeps #[tokio::main(flavor = \"current_thread\")] intact for Linux Landlock thread inheritance."
+      },
+      {
+        "decision": "Remove temporary #![allow(dead_code)] from apps/cli/native/src/serve_policy.rs in serve-08-native-server-wiring once serve_fs.rs, serve_watch.rs, and serve.rs consume it.",
+        "rationale": "Ensures strict cargo clippy -p nodetto-cli --all-targets -- -D warnings actually checks all serve policy code without suppression."
+      },
+      {
+        "decision": "Keep serve in COMMAND_HELP while intercepting serve at process startup in main.ts/main.rs and refusing serve inside runCli with exit code 2.",
+        "rationale": "Preserves all existing MCP tool-discovery tests untouched while preventing a long-lived HTTP server from hanging inside MCP stdio."
+      }
+    ],
+    "intentionalTradeoffs": [
+      "Browser export in serve mode uses the existing client-side download fallback (ExportBackend.available === false) rather than adding a server-side export file writer.",
+      "Recent files in serve mode are tracked in-memory per server process (seeded with initialFile, capped at 10) rather than persisted across server restarts.",
+      "Linux Landlock cannot subtract a nested subdirectory from writable root_fd, so nested SPA cross-restart integrity relies on immutable startup staticSnapshot + transitive index.html reference-graph admission + out-of-workspace SHA-256 trust pin outside Landlock write authority, while disjoint --assets-dir or --readonly provides full kernel read-only on-disk asset protection."
+    ],
+    "supportedEdgeCases": [
+      "Root topologies: sibling --assets-dir outside workspaceRoot, equal roots and asset-ancestor overlaps (including symlink aliases) failing closed exit 2, nested assetsDir inside workspaceRoot serving transitive index.html reference-graph staticSnapshot while returning 404 for unreferenced assets/private.svg and nested/doc.jsonl, and failing closed exit 2 on restart if referenced assets/app.js bytes are replaced.",
+      "First-start --readonly nested launch with absent, empty, or read-only (0500) NODETTO_SERVE_TRUST_DIR creating zero files or directories while still failing closed exit 2 (with zero writes) if NODETTO_SERVE_TRUST_DIR is inside workspaceRoot or a pre-existing pin mismatches tampered assets/app.js.",
+      "Pre-commit ancestor symlink swap, outside-workspace relocation, sibling-document-directory attachment relocation (docA/artifacts -> docB/artifacts) and outside-workspace docA relocation preserving complete directory contents with zero .nodetto-tmp-* entries, dangling leaf symlink 403, and consecutive/overlapping root directory listings (dir = \"\").",
+      "Confined watch 4-way probe handling: intervening parent replacement between parent validation and leaf open returning 403/parentDenied with zero replacement bytes or false deletion, shared-parent two-tab leaf isolation (both symlink ELOOP and unreadable leaf EACCES under a still-valid parent) preserving sibling tab on leafDenied while parentDenied tears down the parent group with zero SSE events, and genuine in-workspace deletion emitting file-changed.",
+      "Ephemeral --port 0 updating policy.boundPort before authorizing requests, non-loopback --host requiring --token without disclosing token in /api/bootstrap, punctuation-bearing valid token local+demo%20&a=b round-tripping through RFC 3986 percent-encoding without + mangling, create-only If-None-Match: * 409 collisions preserving existing bytes, and multi-tab SSE reconnect gap reconciliation.",
+      "Read-only browser UX disabling Save/Save As and Cmd/Ctrl+S, forcing manual save mode without overwriting localStorage, showing Read-only badge, guarding SettingsDialog so autosave cannot be re-enabled, and keeping Open, Reload, Recent, browser Export, and live SSE updates active while Tauri startup stays synchronous and unchanged."
+    ],
+    "outOfScopeEdgeCases": [
+      "Cloud sync, Yjs collaboration, multi-user authentication, TLS/HTTPS termination, and reverse-proxy deployment.",
+      "Proving the 3 pre-existing baseline open statements in Nmesh and Overlap.",
+      "Modifying Tauri native commands or desktop close-guard behavior when isTauri() is true."
+    ],
+    "sourcePaths": [
+      "design-docs/specs/design-serve-mode.md",
+      "design-docs/specs/design-formal-verification.md",
+      "impl-plans/active/serve-04a-bun-fs.md",
+      "impl-plans/active/serve-04b-bun-watch.md",
+      "impl-plans/active/serve-06-native-fs.md",
+      "impl-plans/active/serve-07-bun-server-wiring.md",
+      "impl-plans/active/serve-08-native-server-wiring.md",
+      "impl-plans/active/serve-12-desktop-app-wiring.md",
+      "impl-plans/active/serve-13-e2e-parity-docs.md",
+      "formal/Nodetto/Serve.lean",
+      "formal/Nodetto/Serve/Model.lean",
+      "formal/Nodetto/Serve/Theorems.lean",
+      "formal/Nodetto/Serve/Vectors.lean",
+      "formal/vectors/serve.json",
+      "formal/Nodetto.lean",
+      "formal/scripts/audit.ts",
+      "apps/cli/src/serve-policy.ts",
+      "apps/cli/src/serve-args.ts",
+      "apps/cli/src/main.ts",
+      "apps/cli/src/commands.ts",
+      "apps/cli/src/help.ts",
+      "apps/cli/native/Cargo.toml",
+      "apps/cli/native/src/serve_policy.rs",
+      "apps/cli/native/src/main.rs",
+      "apps/desktop/src/main.tsx",
+      "apps/desktop/src/App.tsx",
+      "apps/desktop/src/file/backend.ts",
+      "apps/desktop/src/file/session.ts",
+      "apps/desktop/src/file/serve-backend.ts",
+      "apps/desktop/src/shell/WorkspaceFileDialog.tsx",
+      "apps/desktop/src/shell/FileActions.tsx",
+      "apps/desktop/src/shell/DocumentStatus.tsx",
+      "docs/formal.md",
+      "README.md"
+    ]
+  },
+  "waves": [
+    [
+      "serve-04a-bun-fs",
+      "serve-04b-bun-watch",
+      "serve-06-native-fs",
+      "serve-12-desktop-app-wiring"
+    ],
+    [
+      "serve-07-bun-server-wiring"
+    ],
+    [
+      "serve-08-native-server-wiring"
+    ],
+    [
+      "serve-13-e2e-parity-docs"
+    ]
+  ],
+  "plans": [
+    {
+      "planId": "serve-04a-bun-fs",
+      "planPath": "impl-plans/active/serve-04a-bun-fs.md",
+      "progressPath": "impl-plans/progress/serve-04a-bun-fs.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "apps/cli/src/serve-fs.ts",
+        "apps/cli/src/serve-fs.test.ts",
+        "impl-plans/progress/serve-04a-bun-fs.md",
+        "tmp/serve-s1015/serve-04a-bun-fs",
+        "tmp/serve-s1013/serve-04a-bun-fs",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "apps/cli/src/serve-fs.ts implements kernel-enforced, operation-bound workspace, static-asset, and attachment confinement via built-in bun:ffi across macOS, Linux, and Windows with zero external packages.",
+        "Root-overlap topology validation rejects equal roots and asset-ancestor layouts with exit 2, serves nested assetsDir exclusively from a transitive index.html reference-graph immutable startup staticSnapshot verified against an out-of-workspace SHA-256 trust pin (strictly zero filesystem writes when readonly === true), and protects nestedAssetsRelPrefix/assetsIdentity with 403.",
+        "resolveWatchTarget and 4-way probeWatchedFile (present/deleted/leafDenied/parentDenied) open basename directly on verified parent_fd/parent_handle with unconditional post-open parent revalidation; listDirectory uses independent open descriptions (never dup(root_fd)); createOnly writes enforce 409 collisions; attachments enforce 200/409 semantics and doc-dir confinement; recent files are tracked in-memory (limit 10).",
+        "All confinement, relocation, symlink-swap, nested-asset trust-pin, watch-probe, listing, attachment, and create-only tests in apps/cli/src/serve-fs.test.ts and biome check exit 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/serve-s1015/serve-04a-bun-fs",
+        "bun test apps/cli/src/serve-fs.test.ts > tmp/serve-s1015/serve-04a-bun-fs/test.log 2>&1",
+        "bunx biome check apps/cli/src/serve-fs.ts apps/cli/src/serve-fs.test.ts > tmp/serve-s1015/serve-04a-bun-fs/biome.log 2>&1"
+      ]
+    },
+    {
+      "planId": "serve-04b-bun-watch",
+      "planPath": "impl-plans/active/serve-04b-bun-watch.md",
+      "progressPath": "impl-plans/progress/serve-04b-bun-watch.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "apps/cli/src/serve-watch.ts",
+        "apps/cli/src/serve-watch.test.ts",
+        "impl-plans/progress/serve-04b-bun-watch.md",
+        "tmp/serve-s1015/serve-04b-bun-watch",
+        "tmp/serve-s1013/serve-04b-bun-watch",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "apps/cli/src/serve-watch.ts implements a confined descriptor-bound change detector (zero pathname node:fs.watch registration and zero unconfined node:fs.readFileSync calls) driven strictly through injected resolveWatchTarget and 4-way probeWatchedFile callbacks.",
+        "4-way probe handling scopes leafDenied strictly to its affected path (preserving sibling tabs in the same valid parent directory), reserves parent-wide teardown with zero SSE events for parentDenied, emits file-changed on genuine in-workspace deletion transitions, and enforces per-clientId SHA-256 digest-aware self-write suppression via serve-policy.ts with immediate dispatch on local writes and disconnect cleanup.",
+        "All unit tests in apps/cli/src/serve-watch.test.ts and biome check exit 0 with zero leaked timers or watchers."
+      ],
+      "verification": [
+        "mkdir -p tmp/serve-s1015/serve-04b-bun-watch",
+        "bun test apps/cli/src/serve-watch.test.ts > tmp/serve-s1015/serve-04b-bun-watch/test.log 2>&1",
+        "bunx biome check apps/cli/src/serve-watch.ts apps/cli/src/serve-watch.test.ts > tmp/serve-s1015/serve-04b-bun-watch/biome.log 2>&1"
+      ]
+    },
+    {
+      "planId": "serve-06-native-fs",
+      "planPath": "impl-plans/active/serve-06-native-fs.md",
+      "progressPath": "impl-plans/progress/serve-06-native-fs.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "apps/cli/native/src/serve_fs.rs",
+        "apps/cli/native/src/main.rs",
+        "impl-plans/progress/serve-06-native-fs.md",
+        "tmp/serve-s1015/serve-06-native-fs",
+        "tmp/serve-s1013/serve-06-native-fs",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "apps/cli/native/src/serve_fs.rs implements kernel-enforced operation-bound workspace, static-asset, and attachment confinement via libc/windows-sys with zero calls to nodetto_native::fs::write_atomic, write_selected_file_atomic, or nodetto_native::attachments::read, and main.rs wires mod serve_fs;.",
+        "Root-overlap topology validation, nested-asset transitive index.html reference-graph static_snapshot + out-of-workspace SHA-256 trust pin (strictly zero writes in readonly mode), resolve_watch_target and 4-way probe_watched_file, independent directory listing, pre-commit relocation, ancestor symlink swap, sibling-doc attachment relocation, dangling symlink, and create_only 409 regression tests pass.",
+        "rustfmt --check, CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo test -p nodetto-cli serve_fs, and cargo clippy -p nodetto-cli --all-targets -- -D warnings -A dead_code all exit 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/serve-s1015/serve-06-native-fs",
+        "rustfmt --edition 2021 --check apps/cli/native/src/serve_fs.rs apps/cli/native/src/main.rs > tmp/serve-s1015/serve-06-native-fs/fmt.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo test -p nodetto-cli serve_fs > tmp/serve-s1015/serve-06-native-fs/test.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo clippy -p nodetto-cli --all-targets -- -D warnings -A dead_code > tmp/serve-s1015/serve-06-native-fs/clippy.log 2>&1"
+      ]
+    },
+    {
+      "planId": "serve-12-desktop-app-wiring",
+      "planPath": "impl-plans/active/serve-12-desktop-app-wiring.md",
+      "progressPath": "impl-plans/progress/serve-12-desktop-app-wiring.md",
+      "wave": 1,
+      "dependsOn": [],
+      "writePaths": [
+        "apps/desktop/src/main.tsx",
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/shell/FileActions.tsx",
+        "apps/desktop/src/shell/DocumentStatus.tsx",
+        "apps/desktop/src/shell/readonly-mode.test.ts",
+        "impl-plans/progress/serve-12-desktop-app-wiring.md",
+        "tmp/serve-s1015/serve-12-desktop-app-wiring",
+        "tmp/serve-s1013/serve-12-desktop-app-wiring",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "apps/desktop/src/main.tsx keeps isTauri() === true startup 100% synchronous and unchanged, and wires async detectServeMode(), optional token dialog, WorkspaceFileDialog host, and createServeFileBackend/createServeLaunchBackend when !isTauri().",
+        "App.tsx, FileActions.tsx, and DocumentStatus.tsx support optional readonlyMode (default false), disabling Save/Save As and Cmd/Ctrl+S, showing the Read-only status badge, forcing manual save mode without mutating localStorage, and guarding SettingsDialog so autosave cannot be re-enabled.",
+        "readonly-mode.test.ts, serve-backend.test.ts, WorkspaceFileDialog.test.ts, and biome check all exit 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/serve-s1015/serve-12-desktop-app-wiring",
+        "bun test apps/desktop/src/shell/readonly-mode.test.ts apps/desktop/src/file/serve-backend.test.ts apps/desktop/src/shell/WorkspaceFileDialog.test.ts > tmp/serve-s1015/serve-12-desktop-app-wiring/test.log 2>&1",
+        "bunx biome check apps/desktop/src/main.tsx apps/desktop/src/App.tsx apps/desktop/src/shell/FileActions.tsx apps/desktop/src/shell/DocumentStatus.tsx apps/desktop/src/shell/readonly-mode.test.ts > tmp/serve-s1015/serve-12-desktop-app-wiring/biome.log 2>&1"
+      ]
+    },
+    {
+      "planId": "serve-07-bun-server-wiring",
+      "planPath": "impl-plans/active/serve-07-bun-server-wiring.md",
+      "progressPath": "impl-plans/progress/serve-07-bun-server-wiring.md",
+      "wave": 2,
+      "dependsOn": [
+        "serve-04a-bun-fs",
+        "serve-04b-bun-watch"
+      ],
+      "writePaths": [
+        "apps/cli/src/serve-server.ts",
+        "apps/cli/src/serve-server.test.ts",
+        "apps/cli/src/main.ts",
+        "apps/cli/src/commands.ts",
+        "apps/cli/src/help.ts",
+        "impl-plans/progress/serve-07-bun-server-wiring.md",
+        "tmp/serve-s1015/serve-07-bun-server-wiring",
+        "tmp/serve-s1013/serve-07-bun-server-wiring",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "apps/cli/src/serve-server.ts implements all design section 5.1/5.2 HTTP/SSE endpoints, exact section 3.4 banner, exact section 4.3 headers (no Access-Control-Allow-* and no invented CSP), idleTimeout: 0, ephemeral --port 0 boundPort update, startup order (pin roots -> bind -> --open -> activateProcessSandbox), RFC 3986 SSE query decoding, and clean SIGINT/SIGTERM shutdown.",
+        "apps/cli/src/main.ts dispatches serve at startup, help.ts documents serve in OVERVIEW and COMMAND_HELP, and commands.ts refuses serve inside runCli/MCP with exit code 2.",
+        "serve-server.test.ts, mcp.test.ts, mcp-stdio.test.ts, commands.test.ts, and biome check all exit 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/serve-s1015/serve-07-bun-server-wiring",
+        "bun test apps/cli/src/serve-server.test.ts apps/cli/src/mcp.test.ts apps/cli/src/mcp-stdio.test.ts apps/cli/src/commands.test.ts > tmp/serve-s1015/serve-07-bun-server-wiring/test.log 2>&1",
+        "bunx biome check apps/cli/src/serve-server.ts apps/cli/src/serve-server.test.ts apps/cli/src/main.ts apps/cli/src/commands.ts apps/cli/src/help.ts > tmp/serve-s1015/serve-07-bun-server-wiring/biome.log 2>&1"
+      ]
+    },
+    {
+      "planId": "serve-08-native-server-wiring",
+      "planPath": "impl-plans/active/serve-08-native-server-wiring.md",
+      "progressPath": "impl-plans/progress/serve-08-native-server-wiring.md",
+      "wave": 3,
+      "dependsOn": [
+        "serve-06-native-fs",
+        "serve-07-bun-server-wiring"
+      ],
+      "writePaths": [
+        "apps/cli/native/src/serve_policy.rs",
+        "apps/cli/native/src/serve_watch.rs",
+        "apps/cli/native/src/serve.rs",
+        "apps/cli/native/src/main.rs",
+        "impl-plans/progress/serve-08-native-server-wiring.md",
+        "tmp/serve-s1015/serve-08-native-server-wiring",
+        "tmp/serve-s1013/serve-08-native-server-wiring",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "apps/cli/native/src/serve_watch.rs and serve.rs implement full Bun CLI parity over hyper HTTP/1.1 + confined descriptor-bound change detection (zero pathname notify registration) + per-client SSE with async-signal-safe SIGINT/SIGTERM graceful shutdown (no tokio/signal) and #[tokio::main(flavor = \"current_thread\")] preserved.",
+        "apps/cli/native/src/main.rs dispatches serve and --cwd <dir> serve cleanly while keeping serve --help and help serve routed through engine::run.",
+        "Temporary #![allow(dead_code)] is removed from apps/cli/native/src/serve_policy.rs without changing policy behavior or Lean vector conformance, and rustfmt --check (covering serve_policy.rs, serve_watch.rs, serve.rs, main.rs), cargo test -p nodetto-cli serve, cargo build --locked --release -p nodetto-cli, and cargo clippy -p nodetto-cli --all-targets -- -D warnings all exit 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/serve-s1015/serve-08-native-server-wiring",
+        "test -z \"$(rg -n '^#!\\[allow\\(dead_code\\)\\]' apps/cli/native/src/serve_policy.rs)\" > tmp/serve-s1015/serve-08-native-server-wiring/no-dead-code-allow.log 2>&1",
+        "rustfmt --edition 2021 --check apps/cli/native/src/serve_policy.rs apps/cli/native/src/serve_watch.rs apps/cli/native/src/serve.rs apps/cli/native/src/main.rs > tmp/serve-s1015/serve-08-native-server-wiring/fmt.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo test -p nodetto-cli serve > tmp/serve-s1015/serve-08-native-server-wiring/test.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo build --locked --release -p nodetto-cli > tmp/serve-s1015/serve-08-native-server-wiring/build-locked.log 2>&1",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo clippy -p nodetto-cli --all-targets -- -D warnings > tmp/serve-s1015/serve-08-native-server-wiring/clippy.log 2>&1"
+      ]
+    },
+    {
+      "planId": "serve-13-e2e-parity-docs",
+      "planPath": "impl-plans/active/serve-13-e2e-parity-docs.md",
+      "progressPath": "impl-plans/progress/serve-13-e2e-parity-docs.md",
+      "wave": 4,
+      "dependsOn": [
+        "serve-07-bun-server-wiring",
+        "serve-08-native-server-wiring",
+        "serve-12-desktop-app-wiring"
+      ],
+      "writePaths": [
+        "apps/cli/src/serve-e2e.test.ts",
+        "docs/serve-mode.md",
+        "docs/formal.md",
+        "README.md",
+        "impl-plans/progress/serve-13-e2e-parity-docs.md",
+        "tmp/serve-s1015/serve-13-e2e-parity-docs",
+        "tmp/serve-s1013/serve-13-e2e-parity-docs",
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "sharedPaths": [],
+      "artifactRoots": [
+        "target",
+        "tmp/cad3d",
+        "formal/.lake"
+      ],
+      "acceptanceCriteria": [
+        "apps/cli/src/serve-e2e.test.ts runs full live HTTP E2E parity tests against Bun CLI always and against native Rust nodetto-cli whenever NODETTO_CLI_TEST_BINARY is set (covering all root topologies, nested-asset restart and tamper checks, zero-write --readonly nested startup, Host/Origin/token/readonly, punctuation token, create-only 409, attachments, confined watch/SSE multi-tab and reconnect, and SIGINT/SIGTERM shutdown), passing both with and without NODETTO_CLI_TEST_BINARY.",
+        "docs/serve-mode.md, docs/formal.md (adding all 23 proved Nodetto.Serve theorems and B9 while preserving baseline Nmesh/Overlap open statements verbatim), and README.md are complete and accurate.",
+        "Locked native release build, live E2E parity suite, full MISE_AUTO_INSTALL=false formal/scripts/audit, and biome check all exit 0."
+      ],
+      "verification": [
+        "mkdir -p tmp/serve-s1015/serve-13-e2e-parity-docs",
+        "CARGO_TERM_QUIET=true CARGO_TARGET_DIR=target/serve-cli cargo build --locked --release -p nodetto-cli > tmp/serve-s1015/serve-13-e2e-parity-docs/build-locked.log 2>&1",
+        "NODETTO_CLI_TEST_BINARY=$(pwd)/target/serve-cli/release/nodetto-cli bun test apps/cli/src/serve-e2e.test.ts > tmp/serve-s1015/serve-13-e2e-parity-docs/e2e.log 2>&1",
+        "MISE_AUTO_INSTALL=false formal/scripts/audit > tmp/serve-s1015/serve-13-e2e-parity-docs/audit.log 2>&1",
+        "bunx biome check apps/cli/src/serve-e2e.test.ts > tmp/serve-s1015/serve-13-e2e-parity-docs/biome.log 2>&1"
+      ]
+    }
+  ]
+}

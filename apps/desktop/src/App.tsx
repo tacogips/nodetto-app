@@ -137,6 +137,7 @@ export interface AppProps {
   readonly cloud?: CloudSession;
   /** False outside Tauri: there is no filesystem to reach. */
   readonly filesAvailable: boolean;
+  readonly readonlyMode?: boolean;
   /** Save dialog and writer for exports; falls back to a download. */
   readonly exportBackend: ExportBackend;
   /** Documents the OS asked to open; omitted by shells without a host OS. */
@@ -215,7 +216,9 @@ export function App(props: AppProps): JSX.Element {
     readonly target: ElementId | undefined;
     readonly onPlaced: () => void;
   } | null>(null);
-  props.session.setSaveMode(loadSaveMode(preferenceStorage()));
+  props.session.setSaveMode(
+    props.readonlyMode ? "manual" : loadSaveMode(preferenceStorage()),
+  );
   const [file, setFile] = createSignal<SessionState>(props.session.state());
   const [cloud, setCloud] = createSignal<CloudSessionState | undefined>(
     props.cloud?.state(),
@@ -599,11 +602,11 @@ export function App(props: AppProps): JSX.Element {
       newFromTemplate: openTemplates,
       open,
       save: () => {
-        void props.session.save();
+        if (!props.readonlyMode) void props.session.save();
       },
       reload,
       saveAs: () => {
-        void props.session.saveAs();
+        if (!props.readonlyMode) void props.session.saveAs();
       },
       exportDocument: () => {
         if (settingsOpen()) return;
@@ -706,7 +709,7 @@ export function App(props: AppProps): JSX.Element {
         exportDocument: () =>
           runAction(getAction("exportSvg"), actionContext()),
         save: () => {
-          void props.session.save();
+          if (!props.readonlyMode) void props.session.save();
         },
         cloudPanelExpanded,
         collapseCloudPanel: () => setCloudPanelExpanded(false),
@@ -855,9 +858,10 @@ export function App(props: AppProps): JSX.Element {
           }}
           snap={snap()}
           onSnapChange={setSnap}
-          filesAvailable={props.filesAvailable}
+          filesAvailable={props.filesAvailable && !props.readonlyMode}
           saveMode={file().saveMode}
           onSaveModeChange={(mode) => {
+            if (props.readonlyMode) return;
             props.session.setSaveMode(mode);
             storeSaveMode(mode, preferenceStorage());
           }}
@@ -895,6 +899,7 @@ export function App(props: AppProps): JSX.Element {
         context={actionContext()}
         leadingContent={
           <FileActions
+            readonlyMode={props.readonlyMode}
             filesAvailable={props.filesAvailable}
             isCloud={isCloud()}
             file={file()}
@@ -908,8 +913,12 @@ export function App(props: AppProps): JSX.Element {
             presentDisabled={presentDisabled()}
             copyShapesDisabled={copyShapesDisabled()}
             onCopyShapes={() => openCopyShapes(props.editor.currentPageId)}
-            onSave={() => void props.session.save()}
-            onSaveAs={() => void props.session.saveAs()}
+            onSave={() => {
+              if (!props.readonlyMode) void props.session.save();
+            }}
+            onSaveAs={() => {
+              if (!props.readonlyMode) void props.session.saveAs();
+            }}
             onOpenRecent={openRecent}
             onOpenSettings={() => setSettingsOpen(true)}
             menuRef={(menu) => {
@@ -998,6 +1007,7 @@ export function App(props: AppProps): JSX.Element {
         <div class="app-viewer-column">
           <div class="app-viewer-heading" style={panes.viewerMargins()}>
             <DocumentStatus
+              readonlyMode={props.readonlyMode}
               isCloud={isCloud()}
               file={file()}
               cloud={cloud()}

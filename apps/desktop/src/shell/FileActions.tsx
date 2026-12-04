@@ -10,6 +10,7 @@ export interface FileActionsProps {
   /** False outside Tauri: the File menu is not shown at all. */
   readonly filesAvailable: boolean;
   readonly isCloud: boolean;
+  readonly readonlyMode?: boolean;
   readonly file: SessionState;
   readonly onNew: () => void;
   readonly onNewFromTemplate: () => void;
@@ -96,7 +97,9 @@ export function FileActions(props: FileActionsProps): JSX.Element {
             <button
               type="button"
               class="app-file-button"
-              disabled={!props.filesAvailable || props.isCloud}
+              disabled={
+                !props.filesAvailable || props.isCloud || props.readonlyMode
+              }
               onClick={() => props.onSave()}
               aria-label="Save"
               title="Save"
@@ -106,7 +109,9 @@ export function FileActions(props: FileActionsProps): JSX.Element {
             <button
               type="button"
               class="app-file-button"
-              disabled={!props.filesAvailable || props.isCloud}
+              disabled={
+                !props.filesAvailable || props.isCloud || props.readonlyMode
+              }
               onClick={() => props.onSaveAs()}
               aria-label="Save As"
               title="Save As"

@@ -44,3 +44,7 @@ root = "Nodetto.Overlap.Vectors"
 [[lean_exe]]
 name = "vectors-cad-enclosure"
 root = "Nodetto.CadEnclosure.Vectors"
+
+[[lean_exe]]
+name = "vectors-serve"
+root = "Nodetto.Serve.Vectors"

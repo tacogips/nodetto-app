@@ -1,0 +1,63 @@
+.workspace-file-dialog {
+  width: min(600px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  padding: 24px;
+  border: 1px solid var(--nodetto-line);
+  border-radius: 16px;
+  color: var(--nodetto-ink);
+  background: var(--nodetto-surface);
+}
+.workspace-file-dialog::backdrop {
+  background: var(--app-template-backdrop);
+}
+.workspace-file-dialog header,
+.workspace-file-dialog nav,
+.workspace-file-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workspace-file-dialog header {
+  justify-content: space-between;
+}
+.workspace-file-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.workspace-file-dialog nav {
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.workspace-file-dialog label {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.workspace-file-dialog input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.workspace-file-list {
+  display: grid;
+  max-height: 40vh;
+  overflow: auto;
+  border: 1px solid var(--nodetto-line);
+}
+.workspace-file-list button {
+  padding: 8px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.workspace-file-list button:hover {
+  background: var(--app-chrome-hover);
+}
+.workspace-file-list button.selected {
+  background: var(--app-chrome-active);
+}
+.workspace-file-dialog footer {
+  justify-content: flex-end;
+  margin-top: 16px;
+}

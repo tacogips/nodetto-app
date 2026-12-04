@@ -479,3 +479,91 @@ test("changing autosave delay re-arms pending edits and respects manual mode", a
   expect(delays.at(-1)).toBe(500);
   session.dispose();
 });
+
+describe("managed autosave create-only intent", () => {
+  test("only the first managed write carries the option", async () => {
+    const h = createHarness({ seeded: false });
+    const calls: unknown[][] = [];
+    const write = h.backend.writeDocument.bind(h.backend);
+    h.backend.writeDocument = (...args) => {
+      calls.push(args);
+      return write(...args);
+    };
+    h.backend.autosavePath = async () => "managed.jsonl";
+    addShape(h.editor, "first");
+    expect(await h.session.flush()).toBe(true);
+    addShape(h.editor, "second");
+    expect(await h.session.flush()).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.[2]).toEqual({ createOnly: true });
+    expect(calls[1]).toHaveLength(2);
+    h.session.dispose();
+  });
+
+  test("a collision keeps the document dirty and unnamed", async () => {
+    const h = createHarness({ seeded: false });
+    h.backend.autosavePath = async () => "managed.jsonl";
+    h.backend.failNextWrite("file already exists");
+    addShape(h.editor, "first");
+    expect(await h.session.flush()).toBe(false);
+    expect(h.session.state()).toMatchObject({
+      filePath: null,
+      dirty: true,
+      status: "idle",
+    });
+    expect(h.session.state().error).toContain("file already exists");
+    h.session.dispose();
+  });
+
+  test("an abandoned allocation does not affect explicit Save As", async () => {
+    const h = createHarness({ seeded: false });
+    let release: (path: string) => void = () => {};
+    h.backend.autosavePath = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    const calls: unknown[][] = [];
+    const write = h.backend.writeDocument.bind(h.backend);
+    h.backend.writeDocument = (...args) => {
+      calls.push(args);
+      return write(...args);
+    };
+    addShape(h.editor, "first");
+    h.timers.fire();
+    h.session.setSaveMode("manual");
+    release("managed.jsonl");
+    await h.settle();
+    h.backend.saveAnswers.push("managed.jsonl");
+    expect(await h.session.saveAs()).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toHaveLength(2);
+    h.session.dispose();
+  });
+
+  test("a queued autosave follows an explicit save without create-only", async () => {
+    const h = createHarness({ seeded: false });
+    const calls: unknown[][] = [];
+    const write = h.backend.writeDocument.bind(h.backend);
+    h.backend.writeDocument = (...args) => {
+      calls.push(args);
+      return write(...args);
+    };
+    h.backend.autosavePath = async () => "managed.jsonl";
+    h.backend.saveAnswers.push("chosen.jsonl");
+    h.backend.blockWrites();
+    addShape(h.editor, "first");
+    const explicit = h.session.saveAs();
+    await h.settle();
+    addShape(h.editor, "later");
+    h.timers.fire();
+    await h.settle();
+    h.backend.releaseWrites();
+    expect(await explicit).toBe(true);
+    await h.settle();
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toHaveLength(2);
+    expect(calls[1]).toHaveLength(2);
+    expect(calls[1]?.[0]).toBe("chosen.jsonl");
+    h.session.dispose();
+  });
+});

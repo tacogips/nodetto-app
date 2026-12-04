@@ -1,0 +1,14 @@
+# serve-10-desktop-picker-dialog progress
+
+Implementation complete on the moving shared `feat/serve-mode` tree. Downstream app wiring and independent review remain pending.
+
+- Pre-edit digests: all three picker files and this progress file absent; active plan `27808e193139f5fecc4a7e44b6add9f17f75dff9` (see `tmp/serve-s1013/serve-10-desktop-picker-dialog/pre-digests.txt`).
+- Post-edit picker git hash-object digests: TSX `c5ee7b615af19a59cfdc085a0a68819fefff7b35`; CSS `af42973392df16a42ce79dd8b2f34529e8326e5e`; test `dd704a6f9bcb265103e5e6c6e4ceced2466beb55`. Post-edit plan and progress hashes are recorded in `tmp/serve-s1013/serve-10-desktop-picker-dialog/post-digests.txt`.
+- `mkdir -p tmp/serve-s1013/serve-10-desktop-picker-dialog`: exit 0.
+- `bun test apps/desktop/src/shell/WorkspaceFileDialog.test.ts > tmp/serve-s1013/serve-10-desktop-picker-dialog/test.log 2>&1`: exit 0, 4 passed, 0 failed; light/dark hover and selected contrast is at least 4.5:1 and browser interaction includes keyboard isolation, navigation, cancel, focus restoration, validation, overwrite warning and save.
+- `bunx biome check apps/desktop/src/shell/WorkspaceFileDialog.tsx apps/desktop/src/shell/WorkspaceFileDialog.css apps/desktop/src/shell/WorkspaceFileDialog.test.ts > tmp/serve-s1013/serve-10-desktop-picker-dialog/biome.log 2>&1`: exit 0.
+- `bunx tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler --jsx preserve --jsxImportSource solid-js --allowImportingTsExtensions apps/desktop/src/shell/WorkspaceFileDialog.tsx apps/desktop/src/shell/WorkspaceFileDialog.test.ts > tmp/serve-s1013/serve-10-desktop-picker-dialog/typecheck.log 2>&1`: exit 0.
+- Earlier test attempts in `test-attempt-1.log` and `test-attempt-2.log` identified test-page Vite transformation and Solid delegated keyboard isolation defects; both were corrected before the successful final run. Earlier biome diagnostics in `biome-attempt-1.log` were corrected. Formatting logs: `format.log`, `format-2.log` (exit 0).
+- Integration review, shared-tree final verification and later application wiring are owned by subsequent workflow steps.
+
+- Review revision `SERVE10-DARK-ROW-CONTRAST`: changed row hover and selection to existing chrome tokens and added a contrast regression. Original dark contrast was 1.027:1 (`tmp/serve-s1013/serve-10-desktop-picker-dialog/contrast-before.log`). Revision pre-edit hashes are in `tmp/serve-s1013/serve-10-desktop-picker-dialog/revision-pre-digests.txt`; current hashes are in `tmp/serve-s1013/serve-10-desktop-picker-dialog/post-digests.txt`. Focused test (4 passed, 0 failed), Biome and strict TypeScript checks all exited 0 with current logs as listed above. `find target tmp -name '*.test.ts' -print > tmp/serve-s1013/serve-10-desktop-picker-dialog/stray-tests.log 2>&1` exited 0 with no results. Independent review of this revision remains pending.

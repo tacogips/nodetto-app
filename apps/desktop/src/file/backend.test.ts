@@ -47,3 +47,18 @@ test("capture rejects truncated reply packets", async () => {
     ).rejects.toThrow("Truncated solid capture packet.");
   }
 });
+
+test("file backends accept write options without changing their behavior", async () => {
+  const { createTauriBackend, createUnavailableBackend } = await import(
+    "./backend"
+  );
+  await expect(
+    createUnavailableBackend().writeDocument("a.jsonl", "data", {
+      createOnly: true,
+    }),
+  ).rejects.toThrow("local files are only available");
+  // Outside Tauri the invocation rejects; the optional argument must not alter it.
+  await expect(
+    createTauriBackend().writeDocument("a.jsonl", "data", { createOnly: true }),
+  ).rejects.toBeDefined();
+});
