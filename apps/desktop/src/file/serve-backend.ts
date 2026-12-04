@@ -77,7 +77,7 @@ export async function detectServeMode(
     return {
       active: true,
       bootstrap,
-      token: hashToken ?? bootstrap.token,
+      token: bootstrap.token,
       hashToken,
     };
   } catch {
@@ -123,6 +123,7 @@ export function createServeFileBackend(options: {
   let reconciledWatchGen: number | null = null;
   let streamReady = false;
   let hasConnectedOnce = false;
+  let sawError = false;
   let queue: Promise<void> = Promise.resolve();
   const enqueue = (fn: () => Promise<void>): Promise<void> => {
     const result = queue.then(fn);
@@ -190,12 +191,16 @@ export function createServeFileBackend(options: {
     source?.close();
     source = null;
     streamReady = false;
+    sawError = false;
   };
   return {
     available: true,
     clientId,
     pickOpenPath: () => options.picker.pickOpenPath(),
-    pickSavePath: (name) => options.picker.pickSavePath(name),
+    pickSavePath: (name) =>
+      options.readonly
+        ? Promise.resolve(null)
+        : options.picker.pickSavePath(name),
     ...(options.readonly
       ? {}
       : {
@@ -291,13 +296,16 @@ export function createServeFileBackend(options: {
         created.addEventListener("ready", () => {
           if (source !== created) return;
           streamReady = true;
+          const hadError = sawError;
+          sawError = false;
           const path = activeWatchPath;
           const gen = watchGeneration;
-          if (!hasConnectedOnce) {
+          if (!hasConnectedOnce && !hadError) {
             hasConnectedOnce = true;
             if (path !== null) reconcile(path, gen);
             return;
           }
+          hasConnectedOnce = true;
           if (path !== null)
             void enqueue(async () => {
               if (!current(path, gen) || source !== created || !streamReady)
@@ -321,7 +329,10 @@ export function createServeFileBackend(options: {
           }
         });
         created.addEventListener("error", () => {
-          if (source === created) streamReady = false;
+          if (source === created) {
+            streamReady = false;
+            sawError = true;
+          }
         });
       }
       return () => {

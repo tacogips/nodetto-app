@@ -422,6 +422,9 @@ export function startServeServer(
           }
 
           if (url.pathname === "/api/autosave-path") {
+            if (method !== "post") {
+              return errorResponse(405, "Method not allowed");
+            }
             const body = await readJsonControlBody(req);
             const name = body.name;
             if (
@@ -514,46 +517,76 @@ export function startServeServer(
             );
             const encoder = new TextEncoder();
             let detach: (() => void) | null = null;
+            let closed = false;
+            const cleanup = (
+              controller?: ReadableStreamDefaultController<Uint8Array>,
+            ) => {
+              if (closed) return;
+              closed = true;
+              const fn = detach;
+              detach = null;
+              fn?.();
+              if (controller) {
+                try {
+                  controller.close();
+                } catch {
+                  // already closed
+                }
+              }
+            };
             const stream = new ReadableStream<Uint8Array>({
               start(controller) {
-                let closed = false;
+                if (req.signal.aborted) {
+                  cleanup(controller);
+                  return;
+                }
+                let syncSendFailed = false;
                 const sink: SseSink = {
                   send(chunk: string) {
                     if (closed) return;
                     try {
                       controller.enqueue(encoder.encode(chunk));
                     } catch {
-                      closed = true;
-                      detach?.();
+                      if (detach === null) {
+                        closed = true;
+                        syncSendFailed = true;
+                        try {
+                          controller.close();
+                        } catch {
+                          // already closed
+                        }
+                      } else {
+                        cleanup(controller);
+                      }
                     }
                   },
                   close() {
-                    if (closed) return;
-                    closed = true;
-                    try {
-                      controller.close();
-                    } catch {
-                      // already closed
-                    }
+                    cleanup(controller);
                   },
                 };
                 detach = watchManager.attachStream(clientId, sink);
+                if (syncSendFailed || req.signal.aborted) {
+                  const fn = detach;
+                  detach = null;
+                  closed = true;
+                  fn?.();
+                  try {
+                    controller.close();
+                  } catch {
+                    // already closed
+                  }
+                  return;
+                }
                 req.signal.addEventListener(
                   "abort",
                   () => {
-                    closed = true;
-                    detach?.();
-                    try {
-                      controller.close();
-                    } catch {
-                      // ignore
-                    }
+                    cleanup(controller);
                   },
                   { once: true },
                 );
               },
               cancel() {
-                detach?.();
+                cleanup();
               },
             });
             return new Response(stream, {
@@ -661,10 +694,35 @@ export async function runServeCommand(
   options: StartServeServerOptions = {},
 ): Promise<number> {
   const stderr = options.stderr ?? ((s: string) => process.stderr.write(s));
-  let started: StartedServeServer;
+  let started: StartedServeServer | null = null;
+  let signalReceived = false;
+  let resolveExit: ((code: number) => void) | null = null;
+  let done = false;
+
+  const cleanupHandlers = () => {
+    process.off("SIGINT", shutdown);
+    process.off("SIGTERM", shutdown);
+  };
+
+  const shutdown = () => {
+    if (done) return;
+    signalReceived = true;
+    if (started !== null) {
+      done = true;
+      cleanupHandlers();
+      started.stop();
+      resolveExit?.(0);
+    }
+  };
+
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+
   try {
     started = startServeServer(args, options);
   } catch (err) {
+    done = true;
+    cleanupHandlers();
     if (err instanceof ServeArgsError || err instanceof ServeFsError) {
       stderr(`nodetto-cli serve: ${err.message}\n`);
       return 2;
@@ -675,17 +733,14 @@ export async function runServeCommand(
     return 2;
   }
 
+  if (signalReceived) {
+    done = true;
+    cleanupHandlers();
+    started.stop();
+    return 0;
+  }
+
   return await new Promise<number>((resolve) => {
-    let done = false;
-    const shutdown = () => {
-      if (done) return;
-      done = true;
-      process.off("SIGINT", shutdown);
-      process.off("SIGTERM", shutdown);
-      started.stop();
-      resolve(0);
-    };
-    process.on("SIGINT", shutdown);
-    process.on("SIGTERM", shutdown);
+    resolveExit = resolve;
   });
 }

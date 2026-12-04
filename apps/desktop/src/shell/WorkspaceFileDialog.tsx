@@ -73,6 +73,8 @@ export function WorkspaceFileDialog(
   props: WorkspaceFileDialogProps,
 ): JSX.Element {
   let dialog: HTMLDialogElement | undefined;
+  let filterInput: HTMLInputElement | undefined;
+  let fileNameInput: HTMLInputElement | undefined;
   const [dir, setDir] = createSignal("");
   const [filter, setFilter] = createSignal("");
   const [name, setName] = createSignal(props.defaultName ?? "");
@@ -106,7 +108,7 @@ export function WorkspaceFileDialog(
   onMount(() => {
     const previous = document.activeElement;
     dialog?.showModal();
-    dialog?.querySelector<HTMLInputElement>("input")?.focus();
+    (props.mode === "save" ? fileNameInput : filterInput)?.focus();
     onCleanup(() => {
       generation++;
       dialog?.close();
@@ -128,6 +130,10 @@ export function WorkspaceFileDialog(
             : 1,
       ),
   );
+  const visibleSelected = createMemo(() => {
+    const current = selected();
+    return current && visible().includes(current) ? current : undefined;
+  });
   const validation = createMemo(() => validateSaveFileName(name()));
   const existing = createMemo(() => {
     const value = validation();
@@ -138,17 +144,20 @@ export function WorkspaceFileDialog(
       )
     );
   });
+  function navigateTo(nextDir: string) {
+    setDir(nextDir);
+    setFilter("");
+  }
   function activate(entry: WorkspaceFileEntry) {
     if (entry.kind === "dir") {
-      setDir(composeWorkspacePath(dir(), entry.name));
-      setFilter("");
+      navigateTo(composeWorkspacePath(dir(), entry.name));
     } else if (props.mode === "open")
       props.onSelect(composeWorkspacePath(dir(), entry.name));
     else setName(entry.name);
   }
   function confirm() {
     if (props.mode === "open") {
-      const entry = selected();
+      const entry = visibleSelected();
       if (entry) activate(entry);
     } else {
       const value = validation();
@@ -182,14 +191,14 @@ export function WorkspaceFileDialog(
           disabled={dir() === ""}
           onClick={() => {
             const parent = parentWorkspaceDir(dir());
-            if (parent !== null) setDir(parent);
+            if (parent !== null) navigateTo(parent);
           }}
         >
           Up
         </button>
         <For each={workspaceBreadcrumbs(dir())}>
           {(crumb) => (
-            <button type="button" onClick={() => setDir(crumb.dir)}>
+            <button type="button" onClick={() => navigateTo(crumb.dir)}>
               {crumb.label}
             </button>
           )}
@@ -198,6 +207,7 @@ export function WorkspaceFileDialog(
       <label>
         Filter files
         <input
+          ref={filterInput}
           value={filter()}
           onInput={(event) => setFilter(event.currentTarget.value)}
         />
@@ -210,8 +220,8 @@ export function WorkspaceFileDialog(
                 {(entry) => (
                   <button
                     type="button"
-                    classList={{ selected: selected() === entry }}
-                    aria-pressed={selected() === entry}
+                    classList={{ selected: visibleSelected() === entry }}
+                    aria-pressed={visibleSelected() === entry}
                     onClick={() => {
                       setSelected(entry);
                       if (props.mode === "save" && entry.kind === "file")
@@ -238,6 +248,7 @@ export function WorkspaceFileDialog(
         <label>
           File name
           <input
+            ref={fileNameInput}
             value={name()}
             onInput={(event) => setName(event.currentTarget.value)}
             on:keydown={(event) => {
@@ -261,7 +272,7 @@ export function WorkspaceFileDialog(
           disabled={
             loading() ||
             !!error() ||
-            (props.mode === "open" ? !selected() : !validation().ok)
+            (props.mode === "open" ? !visibleSelected() : !validation().ok)
           }
           onClick={confirm}
         >

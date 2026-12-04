@@ -288,7 +288,7 @@ pub fn is_allowed_method(route: RouteClass, method: HttpMethod) -> bool {
         RouteClass::ApiMutate => matches!(method, HttpMethod::Put | HttpMethod::Post),
     }
 }
-fn token_eq(a: &str, b: &str) -> bool {
+pub(crate) fn token_eq(a: &str, b: &str) -> bool {
     let x = a.as_bytes();
     let y = b.as_bytes();
     let mut diff = x.len() ^ y.len();

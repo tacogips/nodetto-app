@@ -117,9 +117,7 @@ if (isTauri()) {
 
 async function startBrowser(root: HTMLElement) {
   const detection = await detectServeMode();
-  let token = detection.active
-    ? (detection.hashToken ?? detection.bootstrap.token)
-    : null;
+  let token = detection.active ? detection.token : null;
   if (detection.active && detection.bootstrap.tokenRequired && !token) {
     token = await promptToken();
   }
@@ -149,6 +147,8 @@ async function startBrowser(root: HTMLElement) {
   const [request, setRequest] = createSignal<Request | null>(null);
   const pick = (mode: WorkspaceFilePickerMode, defaultName?: string) =>
     new Promise<string | null>((resolve) => {
+      const previous = request();
+      previous?.resolve(null);
       setRequest({ mode, defaultName, resolve });
     });
   const picker: ServePickerController = {
@@ -180,11 +180,11 @@ async function startBrowser(root: HTMLElement) {
             window.location.search,
           )}
         />
-        <Show when={request()}>
+        <Show when={request()} keyed>
           {(current) => (
             <WorkspaceFileDialog
-              mode={current().mode}
-              defaultName={current().defaultName}
+              mode={current.mode}
+              defaultName={current.defaultName}
               listFiles={(dir) => backend.listWorkspaceFiles(dir)}
               onSelect={finish}
               onCancel={() => finish(null)}

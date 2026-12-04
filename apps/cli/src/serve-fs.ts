@@ -591,17 +591,23 @@ function createMacDirFdOps(hooks: DirFdHooks = {}): DirFdOps {
       MAC_O_WRONLY | MAC_O_CREAT | MAC_O_EXCL | confinedOpenFlags,
     );
     if (tmpFd < 0) return null;
+    let closed = false;
+    const closeOnce = () => {
+      if (closed) return;
+      closed = true;
+      try {
+        closeSync(tmpFd);
+      } catch {
+        // ignore
+      }
+    };
     try {
       fchmodSync(tmpFd, 0o644);
       writeAllToFd(tmpFd, bytes);
       fsyncSync(tmpFd);
       return tmpName;
     } catch {
-      try {
-        closeSync(tmpFd);
-      } catch {
-        // ignore
-      }
+      closeOnce();
       lib.symbols.unlinkat(
         rootFd,
         ptr(tmpBuf),
@@ -609,11 +615,7 @@ function createMacDirFdOps(hooks: DirFdHooks = {}): DirFdOps {
       );
       return null;
     } finally {
-      try {
-        closeSync(tmpFd);
-      } catch {
-        // already closed on error
-      }
+      closeOnce();
     }
   };
 
@@ -1484,10 +1486,11 @@ function createLinuxDirFdOps(hooks: DirFdHooks = {}): DirFdOps {
             const err = getErrno();
             if (err === 22 || err === 38) {
               const lrc = linkat(msg.rootFd, ptr(tmpBuf), attFd, ptr(leafBuf), 0);
+              const lerr = lrc < 0 ? getErrno() : 0;
               unlinkat(msg.rootFd, ptr(tmpBuf), 0);
               closeSync(attFd);
               if (lrc === 0) { self.postMessage({ kind: "ok" }); return; }
-              self.postMessage({ kind: getErrno() === 17 ? "exists" : "denied" });
+              self.postMessage({ kind: lerr === 17 ? "exists" : "denied" });
               return;
             }
             unlinkat(msg.rootFd, ptr(tmpBuf), 0);
@@ -1933,11 +1936,16 @@ function createWindowsDirFdOps(hooks: DirFdHooks = {}): DirFdOps {
         WIN_FILE_DIRECTORY_FILE | WIN_FILE_OPEN_REPARSE_POINT,
       );
       if (fresh.status !== 0) return { kind: "denied" };
-      return {
-        kind: "ok",
-        handle: fresh.handle,
-        dirId: getIdentity(fresh.handle),
-      };
+      try {
+        return {
+          kind: "ok",
+          handle: fresh.handle,
+          dirId: getIdentity(fresh.handle),
+        };
+      } catch {
+        k32.symbols.CloseHandle(fresh.handle);
+        return { kind: "denied" };
+      }
     }
     for (const seg of segments) {
       let res = ntCreateRelative(
@@ -1995,7 +2003,16 @@ function createWindowsDirFdOps(hooks: DirFdHooks = {}): DirFdOps {
     }
     const finalHandle = opened.pop() as bigint;
     closeAll();
-    return { kind: "ok", handle: finalHandle, dirId: getIdentity(finalHandle) };
+    try {
+      return {
+        kind: "ok",
+        handle: finalHandle,
+        dirId: getIdentity(finalHandle),
+      };
+    } catch {
+      k32.symbols.CloseHandle(finalHandle);
+      return { kind: "denied" };
+    }
   };
 
   const markForDeleteAndClose = (handle: bigint): void => {
@@ -2134,10 +2151,15 @@ function createWindowsDirFdOps(hooks: DirFdHooks = {}): DirFdOps {
                   WIN_FILE_DIRECTORY_FILE | WIN_FILE_OPEN_REPARSE_POINT,
                 );
                 if (sub.status === 0) {
-                  const dirId = getIdentity(sub.handle);
-                  k32.symbols.CloseHandle(sub.handle);
-                  if (!sameDirIdentity(dirId, excludedIdentity)) {
-                    entries.push({ name, kind: "dir", dirId });
+                  try {
+                    const dirId = getIdentity(sub.handle);
+                    if (!sameDirIdentity(dirId, excludedIdentity)) {
+                      entries.push({ name, kind: "dir", dirId });
+                    }
+                  } catch {
+                    // skip inaccessible/disappeared directory entry
+                  } finally {
+                    k32.symbols.CloseHandle(sub.handle);
                   }
                 }
               } else {
@@ -2753,8 +2775,16 @@ export function createServeWorkspaceFs(
     throw err;
   }
 
-  const rootId = ops.getDirIdentity(rootHandle);
-  const assetsId = ops.getDirIdentity(assetsHandle);
+  let rootId: DirIdentity;
+  let assetsId: DirIdentity;
+  try {
+    rootId = ops.getDirIdentity(rootHandle);
+    assetsId = ops.getDirIdentity(assetsHandle);
+  } catch (err) {
+    ops.closeHandle(assetsHandle);
+    ops.closeHandle(rootHandle);
+    throw err;
+  }
   const wsSegs = splitPathToSegments(canonicalWorkspaceRoot);
   const assetSegs = splitPathToSegments(canonicalAssetsDir);
 
@@ -2810,12 +2840,34 @@ export function createServeWorkspaceFs(
     assetsHandle = null;
   }
 
+  const isNestedAssetsSegments = (segments: readonly string[]): boolean =>
+    nestedAssetsRelPrefix !== null &&
+    isWithinRoot(nestedAssetsRelPrefix, segments);
+
+  let initialFile: string | null = null;
   const recent: RecentEntry[] = [];
   if (options.initialFile !== null) {
     const norm = normalizeRelPath(options.initialFile, false);
-    if (norm) {
-      recent.push({ path: norm.join("/"), openedAtMs: Date.now() });
+    if (!norm) {
+      if (assetsHandle !== null) ops.closeHandle(assetsHandle);
+      ops.closeHandle(rootHandle);
+      throw new ServeFsError(
+        400,
+        `Invalid initial file: ${options.initialFile}`,
+        2,
+      );
     }
+    if (isNestedAssetsSegments(norm)) {
+      if (assetsHandle !== null) ops.closeHandle(assetsHandle);
+      ops.closeHandle(rootHandle);
+      throw new ServeFsError(
+        403,
+        "Access to nested assets directory is forbidden",
+        2,
+      );
+    }
+    initialFile = norm.join("/");
+    recent.push({ path: initialFile, openedAtMs: Date.now() });
   }
 
   const allocatedAutosavePaths = new Set<string>();
@@ -2825,10 +2877,6 @@ export function createServeWorkspaceFs(
   const assertOpen = () => {
     if (closed) throw new ServeFsError(403, "Workspace filesystem is closed");
   };
-
-  const isNestedAssetsSegments = (segments: readonly string[]): boolean =>
-    nestedAssetsRelPrefix !== null &&
-    isWithinRoot(nestedAssetsRelPrefix, segments);
 
   const readDocumentBytes = (relPath: string): Uint8Array => {
     assertOpen();
@@ -2857,7 +2905,7 @@ export function createServeWorkspaceFs(
   return {
     workspaceRoot: canonicalWorkspaceRoot,
     assetsDir: canonicalAssetsDir,
-    initialFile: options.initialFile,
+    initialFile,
     readonly,
     nestedAssetsRelPrefix,
     activateProcessSandbox(): void {
@@ -2948,6 +2996,9 @@ export function createServeWorkspaceFs(
     },
     async writeDocument(relPath, text, writeOptions) {
       assertOpen();
+      if (readonly) {
+        throw new ServeFsError(403, "workspace is read-only");
+      }
       const segments = normalizeRelPath(relPath, false);
       if (!segments) {
         throw new ServeFsError(400, `Invalid path: ${relPath}`);
@@ -2977,6 +3028,9 @@ export function createServeWorkspaceFs(
     },
     allocateAutosavePath(name?: string | null): string {
       assertOpen();
+      if (readonly) {
+        throw new ServeFsError(403, "workspace is read-only");
+      }
       const blockedRootEntry = nestedAssetsRelPrefix?.[0] ?? null;
       const isAvailable = (candidate: string): boolean => {
         if (blockedRootEntry !== null && candidate === blockedRootEntry) {
@@ -3032,6 +3086,9 @@ export function createServeWorkspaceFs(
     },
     async storeAttachment(documentPath, extension, bytes) {
       assertOpen();
+      if (readonly) {
+        throw new ServeFsError(403, "workspace is read-only");
+      }
       const docSegs = normalizeRelPath(documentPath, false);
       if (!docSegs) {
         throw new ServeFsError(400, `Invalid document path: ${documentPath}`);
@@ -3214,6 +3271,12 @@ export function createServeWorkspaceFs(
       const segments = normalizeRelPath(relPath, false);
       if (!segments) {
         throw new ServeFsError(400, `Invalid path: ${relPath}`);
+      }
+      if (isNestedAssetsSegments(segments)) {
+        throw new ServeFsError(
+          403,
+          "Access to nested assets directory is forbidden",
+        );
       }
       const normalized = segments.join("/");
       const existingIdx = recent.findIndex((e) => e.path === normalized);

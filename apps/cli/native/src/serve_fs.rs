@@ -320,10 +320,9 @@ fn extract_html_refs(current_file: &str, text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        let rest = &text[i..];
-        let attr_len = if rest.len() >= 4 && rest[..4].eq_ignore_ascii_case("src=") {
+        let attr_len = if bytes[i..].len() >= 4 && bytes[i..i + 4].eq_ignore_ascii_case(b"src=") {
             Some(4)
-        } else if rest.len() >= 5 && rest[..5].eq_ignore_ascii_case("href=") {
+        } else if bytes[i..].len() >= 5 && bytes[i..i + 5].eq_ignore_ascii_case(b"href=") {
             Some(5)
         } else {
             None
@@ -362,8 +361,7 @@ fn extract_css_refs(current_file: &str, text: &str) -> Vec<String> {
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        let rest = &text[i..];
-        if rest.len() >= 4 && rest[..4].eq_ignore_ascii_case("url(") {
+        if bytes[i..].len() >= 4 && bytes[i..i + 4].eq_ignore_ascii_case(b"url(") {
             let mut j = i + 4;
             while j < bytes.len() && bytes[j].is_ascii_whitespace() {
                 j += 1;
@@ -596,13 +594,13 @@ fn resolve_trust_dir(
                 "trust directory must be strictly outside workspace root",
             ));
         }
-        return Ok(Some(abs));
+        return Ok(Some(resolved));
     }
 
     if let Some(default_dir) = default_os_trust_dir() {
         let resolved = resolve_nonexistent_path(&default_dir);
         if resolved != canonical_workspace && !resolved.starts_with(canonical_workspace) {
-            return Ok(Some(default_dir));
+            return Ok(Some(resolved));
         }
     }
 
@@ -610,6 +608,12 @@ fn resolve_trust_dir(
         return Ok(None);
     }
 
+    #[cfg(unix)]
+    let fallback = {
+        let uid = unsafe { libc::geteuid() };
+        std::env::temp_dir().join(format!("nodetto-serve-trust-{uid}"))
+    };
+    #[cfg(not(unix))]
     let fallback = std::env::temp_dir().join("nodetto-serve-trust");
     let resolved = resolve_nonexistent_path(&fallback);
     if resolved == canonical_workspace || resolved.starts_with(canonical_workspace) {
@@ -617,7 +621,7 @@ fn resolve_trust_dir(
             "cannot locate a trust directory outside workspace root",
         ));
     }
-    Ok(Some(fallback))
+    Ok(Some(resolved))
 }
 
 fn verify_or_enroll_trust_pin(
@@ -983,6 +987,9 @@ impl ServeWorkspaceFs {
         text: &str,
         create_only: bool,
     ) -> Result<(), ServeFsError> {
+        if self.readonly {
+            return Err(ServeFsError::new(403, "workspace is read-only"));
+        }
         let (segs, normalized) = self.validate_workspace_rel(rel_path, false)?;
         if text.len() > MAX_DOCUMENT_BYTES {
             return Err(ServeFsError::payload_too_large(
@@ -1002,6 +1009,9 @@ impl ServeWorkspaceFs {
     }
 
     pub fn allocate_autosave_path(&self, name: Option<&str>) -> Result<String, ServeFsError> {
+        if self.readonly {
+            return Err(ServeFsError::new(403, "workspace is read-only"));
+        }
         let nested_top = self
             .nested_assets_rel_prefix
             .as_ref()
@@ -1083,6 +1093,9 @@ impl ServeWorkspaceFs {
         ext: &str,
         bytes: &[u8],
     ) -> Result<String, ServeFsError> {
+        if self.readonly {
+            return Err(ServeFsError::new(403, "workspace is read-only"));
+        }
         let mut doc_segs = normalize_rel_path(doc_path, false).ok_or_else(|| {
             ServeFsError::bad_request(format!("invalid documentPath: {doc_path}"))
         })?;
@@ -1471,14 +1484,15 @@ mod platform {
             ));
         }
 
-        // Transfer ownership of the fresh independent open file description to fdopendir.
-        let dir_ptr = unsafe { libc::fdopendir(scan_fd.into_raw_fd()) };
+        // Transfer ownership of the fresh independent open file description to fdopendir only on success.
+        let dir_ptr = unsafe { libc::fdopendir(scan_fd.as_raw_fd()) };
         if dir_ptr.is_null() {
             return Err(ServeFsError::forbidden(format!(
                 "fdopendir failed: {}",
                 io::Error::last_os_error()
             )));
         }
+        let _ = scan_fd.into_raw_fd();
 
         let mut entries = Vec::new();
         loop {
@@ -1784,9 +1798,13 @@ mod platform {
                             0,
                         )
                     };
+                    let lerr = if link_rc < 0 {
+                        Some(io::Error::last_os_error())
+                    } else {
+                        None
+                    };
                     unlink_root_temp(root_fd, &tmp_name);
-                    if link_rc < 0 {
-                        let lerr = io::Error::last_os_error();
+                    if let Some(lerr) = lerr {
                         if lerr.kind() == io::ErrorKind::AlreadyExists {
                             return Err(ServeFsError::conflict(format!(
                                 "file already exists: {rel_path}"
@@ -2095,13 +2113,18 @@ mod platform {
                                         0,
                                     )
                                 };
+                                let lerr = if lrc < 0 {
+                                    Some(io::Error::last_os_error())
+                                } else {
+                                    None
+                                };
                                 unlink_root_temp(root_fd, &tmp_name);
-                                if lrc == 0 {
+                                if let Some(lerr) = lerr {
+                                    lerr.kind() == io::ErrorKind::AlreadyExists
+                                } else {
                                     fsync_dir_fd(att_dir_fd.as_raw_fd());
                                     return Ok(());
                                 }
-                                let lerr = io::Error::last_os_error();
-                                lerr.kind() == io::ErrorKind::AlreadyExists
                             } else {
                                 unlink_root_temp(root_fd, &tmp_name);
                                 err.kind() == io::ErrorKind::AlreadyExists
@@ -3234,12 +3257,21 @@ mod platform {
             .create_new(true)
             .open(&tmp)
             .map_err(|e| ServeFsError::forbidden(format!("cannot create trust pin temp: {e}")))?;
-        f.write_all(bytes)
-            .and_then(|()| f.sync_all())
-            .map_err(|e| ServeFsError::forbidden(format!("cannot write trust pin: {e}")))?;
+        if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
+            drop(f);
+            let _ = fs::remove_file(&tmp);
+            return Err(ServeFsError::forbidden(format!(
+                "cannot write trust pin: {e}"
+            )));
+        }
         drop(f);
-        fs::rename(&tmp, trust_dir.join(pin_name))
-            .map_err(|e| ServeFsError::forbidden(format!("cannot rename trust pin: {e}")))
+        if let Err(e) = fs::rename(&tmp, trust_dir.join(pin_name)) {
+            let _ = fs::remove_file(&tmp);
+            return Err(ServeFsError::forbidden(format!(
+                "cannot rename trust pin: {e}"
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -3768,5 +3800,59 @@ mod tests {
         assert_eq!(rec2.len(), 1);
         assert_eq!(rec2[0].path, "b.jsonl");
         let _ = BTreeSet::<String>::new();
+    }
+
+    #[test]
+    fn serve_fs_multibyte_utf8_html_css_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().join("ws");
+        let nested = ws.join("dist");
+        let trust = tmp.path().join("trust");
+        fs::create_dir_all(nested.join("assets")).unwrap();
+        fs::write(
+            nested.join("index.html"),
+            "<!doctype html><html><head><title>Nodetto — 日本語… © 2026</title><link rel=\"stylesheet\" href=\"/assets/app.css\"></head><body><p>読み込み中…</p><script type=\"module\" src=\"/assets/app.js\"></script></body></html>",
+        )
+        .unwrap();
+        fs::write(
+            nested.join("assets/app.css"),
+            "/* © 2026 — 日本語スタイル… */\nbody::after { content: \"完了…\"; background: url(\"./bg.svg\"); }",
+        )
+        .unwrap();
+        fs::write(nested.join("assets/app.js"), "console.log('日本語…');").unwrap();
+        fs::write(nested.join("assets/bg.svg"), "<svg/>").unwrap();
+
+        let fs_api =
+            ServeWorkspaceFs::open_with_trust_dir(&ws, &nested, None, true, Some(&trust)).unwrap();
+        assert!(fs_api.read_static_asset("index.html").is_ok());
+        assert!(fs_api.read_static_asset("assets/app.css").is_ok());
+        assert!(fs_api.read_static_asset("assets/app.js").is_ok());
+        assert!(fs_api.read_static_asset("assets/bg.svg").is_ok());
+    }
+
+    #[test]
+    fn serve_fs_readonly_enforced_on_mutating_methods() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().join("ws");
+        let assets = tmp.path().join("assets");
+        fs::create_dir_all(&ws).unwrap();
+        make_spa_fixture(&assets);
+
+        let ro_fs = ServeWorkspaceFs::open(&ws, &assets, None, true).unwrap();
+        let write_err = ro_fs
+            .write_document("doc.jsonl", "{}\n", false)
+            .unwrap_err();
+        assert_eq!(write_err.status, 403);
+        assert_eq!(write_err.message, "workspace is read-only");
+
+        let autosave_err = ro_fs.allocate_autosave_path(Some("Diagram")).unwrap_err();
+        assert_eq!(autosave_err.status, 403);
+        assert_eq!(autosave_err.message, "workspace is read-only");
+
+        let att_err = ro_fs
+            .store_attachment("doc.jsonl", "png", b"PNGDATA")
+            .unwrap_err();
+        assert_eq!(att_err.status, 403);
+        assert_eq!(att_err.message, "workspace is read-only");
     }
 }

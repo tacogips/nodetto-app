@@ -11,6 +11,19 @@ const status = readFileSync(
   "utf8",
 );
 
+const mainSource = readFileSync(
+  new URL("../main.tsx", import.meta.url),
+  "utf8",
+);
+
+test("main.tsx uses authoritative detection.token, cancels superseded pick requests, and keys WorkspaceFileDialog", () => {
+  expect(mainSource).toContain(
+    "let token = detection.active ? detection.token : null;",
+  );
+  expect(mainSource).toContain("previous?.resolve(null);");
+  expect(mainSource).toContain("<Show when={request()} keyed>");
+});
+
 test("read-only disables both save controls while leaving other file actions enabled", () => {
   for (const action of ["Save", "SaveAs"]) {
     expect(actions).toMatch(
@@ -166,14 +179,14 @@ test("serve startup and read-only controls behave in a browser", async () => {
           `--user-data-dir=${root}/target/serve-readonly-chrome-${mode}`,
           "--virtual-time-budget=15000",
           "--dump-dom",
-          `http://127.0.0.1:${port}/readonly-test?${mode}`,
+          `http://127.0.0.1:${port}/readonly-test?${mode}${mode === "prompt" ? "#token=WRONG" : ""}`,
         ],
         { timeout: 40000, maxBuffer: 8 * 1024 * 1024 },
       );
       const result = stdout.match(/<output id="result">([^<]*)<\/output>/)?.[1];
       if (!result || result === "pending" || result.startsWith("ERROR"))
         throw new Error(
-          `Browser test failed: ${result} ${stdout.slice(-1500)}`,
+          `Browser test failed (${mode}): ${result} ${stdout.slice(-1500)}`,
         );
       const actual = JSON.parse(
         result.replaceAll("&quot;", '"').replaceAll("&amp;", "&"),

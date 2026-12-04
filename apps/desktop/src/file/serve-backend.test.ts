@@ -47,16 +47,44 @@ describe("serve backend", () => {
         },
       },
       fetchImpl: async (_url, init) => {
-        calls.push(new Headers(init?.headers).get("X-Nodetto-Token") ?? "");
+        const sent = new Headers(init?.headers).get("X-Nodetto-Token") ?? "";
+        calls.push(sent);
         return Response.json({
           mode: "serve",
           protocolVersion: 1,
-          token: null,
+          token: sent === "local+demo%20&a=b" ? sent : null,
+          tokenRequired: sent !== "local+demo%20&a=b",
         });
       },
     });
     expect(calls).toEqual(["/", "local+demo%20&a=b"]);
     expect(result.active && result.token).toBe("local+demo%20&a=b");
+
+    // Invalid hash token on non-loopback: bootstrap.token is authoritative (null)
+    const rejected = await detectServeMode({
+      location: {
+        hash: "#token=WRONG",
+        pathname: "/",
+        search: "",
+      },
+      history: { replaceState: () => {} },
+      fetchImpl: async () =>
+        Response.json({
+          mode: "serve",
+          protocolVersion: 1,
+          readonly: false,
+          workspaceName: "ws",
+          initialFile: null,
+          token: null,
+          tokenRequired: true,
+        }),
+    });
+    expect(rejected.active).toBe(true);
+    if (rejected.active) {
+      expect(rejected.hashToken).toBe("WRONG");
+      expect(rejected.token).toBeNull();
+      expect(rejected.bootstrap.tokenRequired).toBe(true);
+    }
   });
   test("generates and propagates client IDs without randomUUID", async () => {
     const original = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
@@ -120,13 +148,22 @@ describe("serve backend", () => {
     expect(new Headers(calls[0]?.headers).get("If-None-Match")).toBe("*");
     expect(new Headers(calls[1]?.headers).get("If-None-Match")).toBeNull();
     expect(new Headers(calls[0]?.headers).get("X-Nodetto-Client")).toBe("tab");
+    let savePickerCalls = 0;
     const ro = createServeFileBackend({
       token: null,
       readonly: true,
-      picker,
+      picker: {
+        pickOpenPath: async () => null,
+        pickSavePath: async () => {
+          savePickerCalls++;
+          return "should-not-pick.jsonl";
+        },
+      },
       fetchImpl,
     });
     expect(ro.autosavePath).toBeUndefined();
+    expect(await ro.pickSavePath("a.jsonl")).toBeNull();
+    expect(savePickerCalls).toBe(0);
     await expect(ro.writeDocument("a", "x")).rejects.toThrow();
     await expect(
       ro.storeAttachment?.("a", "png", new Uint8Array([1])),
@@ -219,6 +256,33 @@ describe("serve backend", () => {
     await tick();
     expect(paths).toEqual(["a", "a", "b", "b"]);
     expect(events).toEqual(["a", "b", "b"]);
+    backend.dispose();
+  });
+  test("re-registers active watch when error occurs before initial ready", async () => {
+    const source = new FakeSource();
+    const events: string[] = [];
+    const watchPosts: string[] = [];
+    const backend = createServeFileBackend({
+      token: null,
+      readonly: false,
+      picker,
+      clientId: "tab",
+      fetchImpl: async (_url, init) => {
+        if (init?.method === "POST") {
+          watchPosts.push(JSON.parse(String(init.body)).path);
+        }
+        return Response.json({});
+      },
+      eventSourceFactory: () => source as unknown as EventSource,
+    });
+    backend.onFileChanged((path) => events.push(path));
+    await backend.watch("a");
+    expect(watchPosts).toEqual(["a"]);
+    source.error();
+    source.ready();
+    await tick();
+    expect(watchPosts).toEqual(["a", "a"]);
+    expect(events).toEqual(["a"]);
     backend.dispose();
   });
   test("launch override is consumed once", async () => {

@@ -607,3 +607,62 @@ test("runCli refuses serve with exit 2 and serves help with exit 0", () => {
   expect(help.exitCode).toBe(EXIT_OK);
   expect(help.stdout).toContain("Usage: nodetto-cli serve");
 });
+
+test("PUT /api/autosave-path returns 405 and runServeCommand installs signal handlers before printing listening banner", async () => {
+  await withTempDir(async (base) => {
+    const ws = path.join(base, "ws");
+    const assets = path.join(base, "assets");
+    mkdirSync(ws, { recursive: true });
+    writeSpaFixture(assets);
+
+    const srv = startServeServer([ws, "--port", "0", "--assets-dir", assets], {
+      cwd: base,
+      stdout: () => {},
+    });
+    try {
+      const putAuto = await fetch(`${srv.url}api/autosave-path`, {
+        method: "PUT",
+        headers: {
+          "X-Nodetto-Token": srv.token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "doc" }),
+      });
+      expect(putAuto.status).toBe(405);
+
+      // Immediately-aborted SSE request cleans up without throwing
+      const ac = new AbortController();
+      ac.abort();
+      await expect(
+        fetch(
+          `${srv.url}api/events?token=${encodeURIComponent(srv.token)}&client=aborted-tab`,
+          { signal: ac.signal },
+        ),
+      ).rejects.toThrow();
+    } finally {
+      srv.stop();
+    }
+
+    const sigtermBefore = process.listenerCount("SIGTERM");
+    const sigintBefore = process.listenerCount("SIGINT");
+    let sawHandlersAtBanner = false;
+    const exitCode = await runServeCommand(
+      [ws, "--port", "0", "--assets-dir", assets],
+      {
+        cwd: base,
+        stdout: (line) => {
+          if (line.includes("Nodetto serve listening on ")) {
+            sawHandlersAtBanner =
+              process.listenerCount("SIGTERM") > sigtermBefore &&
+              process.listenerCount("SIGINT") > sigintBefore;
+            process.emit("SIGTERM");
+          }
+        },
+      },
+    );
+    expect(sawHandlersAtBanner).toBe(true);
+    expect(exitCode).toBe(0);
+    expect(process.listenerCount("SIGTERM")).toBe(sigtermBefore);
+    expect(process.listenerCount("SIGINT")).toBe(sigintBefore);
+  });
+});

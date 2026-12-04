@@ -29,7 +29,7 @@ use tokio::sync::Notify;
 
 use crate::serve_fs::{ServeFsError, ServeWorkspaceFs, MAX_ATTACHMENT_BYTES, MAX_DOCUMENT_BYTES};
 use crate::serve_policy::{
-    authorize_request, validate_serve_config, AuthDecision, ConfigError, HttpMethod,
+    authorize_request, token_eq, validate_serve_config, AuthDecision, ConfigError, HttpMethod,
     RequestContext, RouteClass, ServeConfigInput, ServePolicy,
 };
 use crate::serve_watch::{is_valid_client_id, ServeWatchManager, StreamGuard, DEFAULT_CLIENT_ID};
@@ -378,13 +378,7 @@ fn classify_route(path: &str, method: &Method) -> RouteClass {
                 RouteClass::ApiRead
             }
         }
-        "/api/autosave-path" => {
-            if *method == Method::POST {
-                RouteClass::ApiMutate
-            } else {
-                RouteClass::ApiRead
-            }
-        }
+        "/api/autosave-path" => RouteClass::ApiMutate,
         "/api/attachments" => {
             if *method == Method::POST {
                 RouteClass::ApiMutate
@@ -406,6 +400,28 @@ fn classify_route(path: &str, method: &Method) -> RouteClass {
     }
 }
 
+fn strict_percent_decode(raw: &str) -> Result<String, ()> {
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len()
+                || !bytes[i + 1].is_ascii_hexdigit()
+                || !bytes[i + 2].is_ascii_hexdigit()
+            {
+                return Err(());
+            }
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    percent_decode_str(raw)
+        .decode_utf8()
+        .map(std::borrow::Cow::into_owned)
+        .map_err(|_| ())
+}
+
 fn parse_query_param(query: Option<&str>, key: &str) -> Result<Option<String>, ServeFsError> {
     let Some(q) = query else {
         return Ok(None);
@@ -416,10 +432,10 @@ fn parse_query_param(query: Option<&str>, key: &str) -> Result<Option<String>, S
         }
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         if k == key {
-            let decoded = percent_decode_str(v).decode_utf8().map_err(|_| {
-                ServeFsError::bad_request(format!("invalid UTF-8 in query param {key}"))
+            let decoded = strict_percent_decode(v).map_err(|()| {
+                ServeFsError::bad_request(format!("invalid percent-encoding in query param {key}"))
             })?;
-            return Ok(Some(decoded.into_owned()));
+            return Ok(Some(decoded));
         }
     }
     Ok(None)
@@ -591,8 +607,11 @@ async fn handle_request(
 
     let response = match (method.clone(), path.as_str()) {
         (Method::GET, "/api/bootstrap") => {
-            let valid_presented = header_token.as_deref() == Some(state.token.as_str());
-            let token_value = if state.policy.disclose_token_in_bootstrap || valid_presented {
+            let valid_presented = header_token
+                .as_deref()
+                .is_some_and(|t| token_eq(t, &state.token));
+            let disclose = state.policy.disclose_token_in_bootstrap || valid_presented;
+            let token_value = if disclose {
                 Some(state.token.as_str())
             } else {
                 None
@@ -606,7 +625,7 @@ async fn handle_request(
                     "workspaceName": state.fs.workspace_name(),
                     "initialFile": state.initial_file,
                     "token": token_value,
-                    "tokenRequired": !state.policy.disclose_token_in_bootstrap,
+                    "tokenRequired": !disclose,
                 }),
             )
         }
@@ -708,6 +727,9 @@ async fn handle_request(
                 Ok(path) => json_response(StatusCode::OK, json!({ "path": path })),
                 Err(e) => fs_error_response(e),
             }
+        }
+        (_, "/api/autosave-path") => {
+            error_response(StatusCode::METHOD_NOT_ALLOWED, "Method not allowed")
         }
         (Method::GET, "/api/attachments") => {
             let doc_path = match parse_query_param(query.as_deref(), "documentPath") {
@@ -837,9 +859,9 @@ async fn handle_request(
         (m, p) if m == Method::GET || m == Method::HEAD => {
             let head_only = m == Method::HEAD;
             let trimmed = p.trim_start_matches('/');
-            let decoded_path = match percent_decode_str(trimmed).decode_utf8() {
-                Ok(s) => s.into_owned(),
-                Err(_) => return Ok(error_response(StatusCode::BAD_REQUEST, "invalid URL path")),
+            let decoded_path = match strict_percent_decode(trimmed) {
+                Ok(s) => s,
+                Err(()) => return Ok(error_response(StatusCode::BAD_REQUEST, "invalid URL path")),
             };
             if decoded_path.is_empty() || decoded_path == "index.html" {
                 match state.fs.read_static_asset("index.html") {
@@ -933,7 +955,13 @@ mod shutdown {
                 libc::sigaction(libc::SIGTERM, &sa, std::ptr::null_mut());
             }
 
-            let async_read = AsyncFd::new(read_owned)?;
+            let async_read = match AsyncFd::new(read_owned) {
+                Ok(fd) => fd,
+                Err(err) => {
+                    SIGNAL_WRITE_FD.store(-1, Ordering::SeqCst);
+                    return Err(err);
+                }
+            };
             Ok(Self {
                 read_fd: async_read,
                 _write_fd: write_owned,
@@ -1020,6 +1048,9 @@ pub async fn run(args: &[String]) -> Result<(), ServeArgsError> {
         .map_err(|e| ServeArgsError::new(format!("Cannot query bound address: {e}")))?;
     parsed.policy.bound_port = u64::from(local_addr.port());
 
+    let signal = shutdown::ShutdownSignal::install()
+        .map_err(|e| ServeArgsError::new(format!("Cannot install signal handler: {e}")))?;
+
     let display_host = format_host_for_url(&parsed.policy.bind_host);
     let base_url = format!("http://{display_host}:{}/", parsed.policy.bound_port);
     let browser_url = build_browser_url(
@@ -1062,8 +1093,6 @@ pub async fn run(args: &[String]) -> Result<(), ServeArgsError> {
         watch: Arc::clone(&watch),
     });
 
-    let signal = shutdown::ShutdownSignal::install()
-        .map_err(|e| ServeArgsError::new(format!("Cannot install signal handler: {e}")))?;
     let shutdown_notify = Arc::new(Notify::new());
     let mut conn_handles = Vec::new();
 
@@ -1258,6 +1287,11 @@ mod tests {
                 .as_deref(),
             Some("a+b")
         );
+        // Malformed %XX escapes return 400
+        for bad in ["token=%ZZ", "token=abc%2", "token=abc%", "token=%FF"] {
+            let err = parse_query_param(Some(bad), "token").unwrap_err();
+            assert_eq!(err.status, 400, "expected 400 for {bad}");
+        }
     }
 
     #[tokio::test]
@@ -1389,6 +1423,140 @@ mod tests {
         let sse_head = String::from_utf8_lossy(&sse_buf[..n]);
         assert!(sse_head.starts_with("HTTP/1.1 200 OK"));
         assert!(sse_head.contains("text/event-stream"));
+
+        watch.close();
+        server_task.abort();
+    }
+
+    #[tokio::test]
+    async fn serve_http_bootstrap_token_required_autosave_method_and_bad_percent() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpStream;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().join("ws");
+        let assets = tmp.path().join("assets");
+        fs::create_dir_all(assets.join("assets")).unwrap();
+        fs::create_dir_all(&ws).unwrap();
+        fs::write(assets.join("index.html"), "<!doctype html><html>spa</html>").unwrap();
+
+        let token = "secret-token-123".to_owned();
+        let ws_fs = Arc::new(ServeWorkspaceFs::open(&ws, &assets, None, false).unwrap());
+        let watch =
+            ServeWatchManager::new(Arc::clone(&ws_fs) as Arc<dyn crate::serve_watch::WatchFs>);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = u64::from(listener.local_addr().unwrap().port());
+        let policy = ServePolicy {
+            bind_host: "0.0.0.0".into(),
+            bound_port: port,
+            loopback: false,
+            wildcard: true,
+            readonly: false,
+            disclose_token_in_bootstrap: false,
+        };
+        let state = Arc::new(ServerState {
+            policy,
+            token: token.clone(),
+            initial_file: None,
+            fs: ws_fs,
+            watch: Arc::clone(&watch),
+        });
+
+        let server_state = Arc::clone(&state);
+        let server_task = tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let st = Arc::clone(&server_state);
+                tokio::spawn(async move {
+                    let io = TokioIo::new(stream);
+                    let svc = service_fn(move |req| {
+                        let s = Arc::clone(&st);
+                        async move { handle_request(s, req).await }
+                    });
+                    let _ = http1::Builder::new().serve_connection(io, svc).await;
+                });
+            }
+        });
+
+        async fn send_req(port: u64, raw: &str) -> String {
+            let mut s = TcpStream::connect(format!("127.0.0.1:{port}"))
+                .await
+                .unwrap();
+            s.write_all(raw.as_bytes()).await.unwrap();
+            let mut buf = Vec::new();
+            s.read_to_end(&mut buf).await.unwrap();
+            String::from_utf8_lossy(&buf).into_owned()
+        }
+
+        // 1. Bootstrap without token -> token: null, tokenRequired: true
+        let boot_no_tok = send_req(
+            port,
+            &format!("GET /api/bootstrap HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert!(boot_no_tok.starts_with("HTTP/1.1 200 OK"));
+        assert!(boot_no_tok.contains("\"token\":null"));
+        assert!(boot_no_tok.contains("\"tokenRequired\":true"));
+
+        // 2. Bootstrap with valid token -> token disclosed, tokenRequired: false
+        let boot_with_tok = send_req(
+            port,
+            &format!(
+                "GET /api/bootstrap HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Nodetto-Token: {token}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(boot_with_tok.starts_with("HTTP/1.1 200 OK"));
+        assert!(boot_with_tok.contains(&format!("\"token\":\"{token}\"")));
+        assert!(boot_with_tok.contains("\"tokenRequired\":false"));
+
+        // 3. /api/autosave-path rejects GET and PUT with 405, accepts POST with 200
+        let get_autosave = send_req(
+            port,
+            &format!(
+                "GET /api/autosave-path HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Nodetto-Token: {token}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(get_autosave.starts_with("HTTP/1.1 405 Method Not Allowed"));
+
+        let put_autosave = send_req(
+            port,
+            &format!(
+                "PUT /api/autosave-path HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Nodetto-Token: {token}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+            ),
+        )
+        .await;
+        assert!(put_autosave.starts_with("HTTP/1.1 405 Method Not Allowed"));
+
+        let post_autosave = send_req(
+            port,
+            &format!(
+                "POST /api/autosave-path HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Nodetto-Token: {token}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+            ),
+        )
+        .await;
+        assert!(post_autosave.starts_with("HTTP/1.1 200 OK"));
+
+        // 4. Malformed %ZZ in query and static path returns 400
+        let bad_query = send_req(
+            port,
+            &format!(
+                "GET /api/file?path=%ZZ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Nodetto-Token: {token}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(bad_query.starts_with("HTTP/1.1 400 Bad Request"));
+
+        let bad_path = send_req(
+            port,
+            &format!("GET /assets/%ZZ.js HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        assert!(bad_path.starts_with("HTTP/1.1 400 Bad Request"));
 
         watch.close();
         server_task.abort();

@@ -734,3 +734,109 @@ test("consecutive and overlapping root listings return identical sorted entries;
     }
   });
 });
+
+test("readonly ServeWorkspaceFs rejects writeDocument, allocateAutosavePath, and storeAttachment with 403", async () => {
+  await withTempDir(async (base) => {
+    const ws = path.join(base, "ws");
+    const assets = path.join(base, "assets");
+    mkdirSync(ws, { recursive: true });
+    writeSpaFixture(assets);
+
+    const fs = createServeWorkspaceFs({
+      workspaceRoot: ws,
+      assetsDir: assets,
+      initialFile: null,
+      readonly: true,
+    });
+    try {
+      const writeErr = await expectFsErrorAsync(
+        () => fs.writeDocument("a.jsonl", "{}"),
+        403,
+      );
+      expect(writeErr.message).toBe("workspace is read-only");
+      const autoErr = expectFsError(() => fs.allocateAutosavePath("a"), 403);
+      expect(autoErr.message).toBe("workspace is read-only");
+      const attErr = await expectFsErrorAsync(
+        () => fs.storeAttachment("a.jsonl", "png", new Uint8Array([1, 2, 3])),
+        403,
+      );
+      expect(attErr.message).toBe("workspace is read-only");
+    } finally {
+      fs.close();
+    }
+  });
+});
+
+test("createServeWorkspaceFs closes opened handles when getDirIdentity throws", async () => {
+  await withTempDir((base) => {
+    const ws = path.join(base, "ws");
+    const assets = path.join(base, "assets");
+    mkdirSync(ws, { recursive: true });
+    writeSpaFixture(assets);
+
+    const baseOps = createDefaultDirFdOps();
+    const opened: Array<number | bigint> = [];
+    const closed: Array<number | bigint> = [];
+    const failingOps = {
+      ...baseOps,
+      openRootDir(absPath: string) {
+        const h = baseOps.openRootDir(absPath);
+        opened.push(h);
+        return h;
+      },
+      closeHandle(handle: number | bigint) {
+        closed.push(handle);
+        baseOps.closeHandle(handle);
+      },
+      getDirIdentity() {
+        throw new Error("simulated identity failure");
+      },
+    };
+
+    expect(() =>
+      createServeWorkspaceFs({
+        workspaceRoot: ws,
+        assetsDir: assets,
+        initialFile: null,
+        ops: failingOps,
+      }),
+    ).toThrow("simulated identity failure");
+    expect(opened.length).toBe(2);
+    expect(closed.sort()).toEqual([...opened].sort());
+  });
+});
+
+test("addRecent and initialFile reject paths inside nestedAssetsRelPrefix", async () => {
+  await withTempDir((base) => {
+    const ws = path.join(base, "ws");
+    const nestedAssets = path.join(ws, "dist");
+    const trustDir = path.join(base, "trust");
+    mkdirSync(ws, { recursive: true });
+    writeSpaFixture(nestedAssets);
+
+    expectFsError(
+      () =>
+        createServeWorkspaceFs({
+          workspaceRoot: ws,
+          assetsDir: nestedAssets,
+          initialFile: "dist/index.html",
+          trustDir,
+        }),
+      403,
+    );
+
+    const fs = createServeWorkspaceFs({
+      workspaceRoot: ws,
+      assetsDir: nestedAssets,
+      initialFile: null,
+      trustDir,
+    });
+    try {
+      expectFsError(() => fs.addRecent("dist/index.html"), 403);
+      expectFsError(() => fs.addRecent("dist/assets/app.js"), 403);
+      expect(fs.listRecent()).toEqual([]);
+    } finally {
+      fs.close();
+    }
+  });
+});

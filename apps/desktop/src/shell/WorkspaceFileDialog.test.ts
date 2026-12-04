@@ -74,21 +74,41 @@ test("workspace dialog supports navigation, isolation and save selection in a br
     const upDisabled = document.querySelector('nav button').disabled;
     const filter = document.querySelector('input'); filter.value = 'sub'; filter.dispatchEvent(new Event('input',{bubbles:true}));
     const filtered = document.querySelectorAll('.workspace-file-list button').length === 1;
+    document.querySelector('.workspace-file-list button').click();
+    filter.value = 'root'; filter.dispatchEvent(new Event('input',{bubbles:true}));
+    const hiddenSelectionDisabled = document.querySelector('footer button').disabled;
+    document.querySelector('footer button').click();
+    const hiddenNotConfirmed = picked === '';
+    filter.value = 'sub'; filter.dispatchEvent(new Event('input',{bubbles:true}));
     document.querySelector('.workspace-file-list button').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
     await tick();
     const navigated = document.querySelector('nav').textContent.includes('sub');
+    filter.value = 'old'; filter.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector('nav button').click();
+    await tick();
+    const upClearsFilter = filter.value === '';
+    document.querySelector('.workspace-file-list button').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    await tick();
+    filter.value = 'old'; filter.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelectorAll('nav button')[1].click();
+    await tick();
+    const crumbClearsFilter = filter.value === '';
+    document.querySelector('.workspace-file-list button').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    await tick();
     const file = document.querySelector('.workspace-file-list button'); file.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); file.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',bubbles:true}));
     const opened = picked; const cancel = new Event('cancel',{cancelable:true}); document.querySelector('dialog').dispatchEvent(cancel); dispose();
     const restored = document.activeElement.id === 'previous';
     picked = '';
     dispose = render(() => WorkspaceFileDialog({mode:'save',defaultName:'root',listFiles,onSelect:p=>picked=p,onCancel:()=>cancelled++}), document.querySelector('#app'));
     await tick();
+    const name = document.querySelectorAll('input')[1];
+    const saveFocusesName = document.activeElement === name;
     const warning = document.querySelector('dialog').textContent.includes('File already exists and will be overwritten');
-    const name = document.querySelectorAll('input')[1]; name.value = '../bad'; name.dispatchEvent(new Event('input',{bubbles:true}));
+    name.value = '../bad'; name.dispatchEvent(new Event('input',{bubbles:true}));
     const invalid = document.querySelector('footer button').disabled;
     name.value = 'root'; name.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('footer button').click();
     const saved = picked; dispose();
-    document.querySelector('#result').textContent = JSON.stringify({upDisabled,filtered,navigated,opened,leaked,cancelled,prevented:cancel.defaultPrevented,restored,warning,invalid,saved});
+    document.querySelector('#result').textContent = JSON.stringify({upDisabled,filtered,hiddenSelectionDisabled,hiddenNotConfirmed,navigated,upClearsFilter,crumbClearsFilter,opened,leaked,cancelled,prevented:cancel.defaultPrevented,restored,saveFocusesName,warning,invalid,saved});
   </script></body></html>`;
   const server = await createServer({
     configFile: false,
@@ -144,7 +164,7 @@ test("workspace dialog supports navigation, isolation and save selection in a br
       { timeout: 30000, maxBuffer: 4 * 1024 * 1024 },
     );
     expect(stdout).toContain(
-      '{"upDisabled":true,"filtered":true,"navigated":true,"opened":"sub/old.jsonl","leaked":0,"cancelled":1,"prevented":true,"restored":true,"warning":true,"invalid":true,"saved":"root.jsonl"}',
+      '{"upDisabled":true,"filtered":true,"hiddenSelectionDisabled":true,"hiddenNotConfirmed":true,"navigated":true,"upClearsFilter":true,"crumbClearsFilter":true,"opened":"sub/old.jsonl","leaked":0,"cancelled":1,"prevented":true,"restored":true,"saveFocusesName":true,"warning":true,"invalid":true,"saved":"root.jsonl"}',
     );
   } finally {
     await server.close();
