@@ -1146,12 +1146,13 @@ for (const launch of launches) {
       const list2 = (await (
         await fetch(`${server.connectOrigin}/api/files?dir=`, { headers: auth })
       ).json()) as { entries: Array<{ name: string; kind: string }> };
+      const connectOrigin = server.connectOrigin;
       const overlapping = await Promise.all(
         Array.from(
           { length: 6 },
           async () =>
             (await (
-              await fetch(`${server.connectOrigin}/api/files?dir=`, {
+              await fetch(`${connectOrigin}/api/files?dir=`, {
                 headers: auth,
               })
             ).json()) as { entries: Array<{ name: string; kind: string }> },
