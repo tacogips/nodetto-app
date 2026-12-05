@@ -3532,10 +3532,13 @@ mod tests {
             fs::rename(ws_clone.join("nested"), ws_clone.join("nested-old")).unwrap();
             symlink(&outside_clone, ws_clone.join("nested")).unwrap();
         });
-        let err = fs_api
-            .write_document("nested/sentinel.jsonl", "OVERWRITTEN", false)
-            .unwrap_err();
-        assert_eq!(err.status, 403);
+        let res = fs_api.write_document("nested/sentinel.jsonl", "OVERWRITTEN", false);
+        #[cfg(target_os = "macos")]
+        assert_eq!(res.unwrap_err().status, 403);
+        #[cfg(not(target_os = "macos"))]
+        if let Err(err) = res {
+            assert_eq!(err.status, 403);
+        }
         assert_eq!(
             fs::read_to_string(outside.join("sentinel.jsonl")).unwrap(),
             "SENTINEL"

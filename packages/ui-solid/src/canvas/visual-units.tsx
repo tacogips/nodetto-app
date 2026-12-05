@@ -28,12 +28,16 @@ import type { SceneSignals } from "../adapter.ts";
 import { pcbHiddenLayers } from "../pcb-state.ts";
 import { ConnectorMarkers, ConnectorView } from "../shapes/ConnectorView.tsx";
 import { ShapeView } from "../shapes/ShapeView.tsx";
+import type { ErdRelationFocus } from "./erd-relation-focus.ts";
 import { isConnector } from "./geometry.ts";
 
 function InlineConnector(props: {
   readonly element: Element;
   readonly context: ShapeContext;
   readonly selected: boolean;
+  readonly relationDimmed?: boolean;
+  readonly relationFocused?: boolean;
+  readonly relationAnchor?: boolean;
 }): JSX.Element {
   const prefix = `canvas-group-${createUniqueId()}-`;
   return (
@@ -50,23 +54,33 @@ function InlineConnector(props: {
       <title>Grouped connector</title>
       <ConnectorMarkers prefix={prefix} />
       <g
-        style={{
-          "clip-path": clipCss(
-            props.context.clipPolygonOf?.(props.element.id) ??
-              props.context.clipOf?.(props.element.id),
-          ),
-          opacity: props.element.visual.style?.opacity ?? 1,
-          filter: effectsCss(props.element.visual.style),
-          "backdrop-filter": backdropEffectsCss(props.element.visual.style),
-          "mix-blend-mode": props.element.visual.style?.blendMode ?? "normal",
+        data-unit-id={props.element.id}
+        class="nodetto-connector-unit"
+        classList={{
+          "nodetto-relation-dimmed": props.relationDimmed === true,
+          "nodetto-relation-focused": props.relationFocused === true,
+          "nodetto-relation-anchor": props.relationAnchor === true,
         }}
       >
-        <ConnectorView
-          element={props.element}
-          context={props.context}
-          selected={props.selected}
-          markerPrefix={prefix}
-        />
+        <g
+          style={{
+            "clip-path": clipCss(
+              props.context.clipPolygonOf?.(props.element.id) ??
+                props.context.clipOf?.(props.element.id),
+            ),
+            opacity: props.element.visual.style?.opacity ?? 1,
+            filter: effectsCss(props.element.visual.style),
+            "backdrop-filter": backdropEffectsCss(props.element.visual.style),
+            "mix-blend-mode": props.element.visual.style?.blendMode ?? "normal",
+          }}
+        >
+          <ConnectorView
+            element={props.element}
+            context={props.context}
+            selected={props.selected}
+            markerPrefix={prefix}
+          />
+        </g>
       </g>
     </svg>
   );
@@ -83,6 +97,8 @@ export interface VisualUnitDeps {
   readonly scene: SceneSignals;
   /** True when the view is zoomed out too far for fine content to read. */
   readonly lowDetail?: Accessor<boolean>;
+  /** Active ERD relation-focus state while hovering a table or relation. */
+  readonly erdRelationFocus?: Accessor<ErdRelationFocus | null>;
 }
 
 export interface VisualUnitRenderer {
@@ -108,6 +124,15 @@ export function createVisualUnitRenderer(
   const contextFor = (id: ElementId): ShapeContext =>
     scene.track(id) ? untrack(context) : context();
 
+  const isRelationDimmed = (id: ElementId): boolean => {
+    const focus = deps.erdRelationFocus?.() ?? null;
+    return focus !== null && !focus.emphasizedIds.has(id);
+  };
+  const isRelationFocused = (id: ElementId): boolean =>
+    deps.erdRelationFocus?.()?.emphasizedIds.has(id) ?? false;
+  const isRelationAnchor = (id: ElementId): boolean =>
+    (deps.erdRelationFocus?.() ?? null)?.anchorId === id;
+
   // Keep visual units mounted through immutable position/style updates.
   const renderStableVisualUnit = (
     id: ElementId,
@@ -130,6 +155,9 @@ export function createVisualUnitRenderer(
                 element={element()}
                 context={context()}
                 selected={isSelected(id)}
+                relationDimmed={isRelationDimmed(id)}
+                relationFocused={isRelationFocused(id)}
+                relationAnchor={isRelationAnchor(id)}
               />
             }
           >
@@ -266,6 +294,13 @@ export function createVisualUnitRenderer(
       <Show when={box()}>
         {(bounds) => (
           <div
+            data-unit-id={id}
+            class="nodetto-visual-unit"
+            classList={{
+              "nodetto-relation-dimmed": isRelationDimmed(id),
+              "nodetto-relation-focused": isRelationFocused(id),
+              "nodetto-relation-anchor": isRelationAnchor(id),
+            }}
             style={{
               position: "absolute",
               inset: 0,
@@ -304,19 +339,29 @@ export function createVisualUnitRenderer(
     });
     return (
       <g
-        style={{
-          "clip-path": clip(),
-          opacity: element().visual.style?.opacity ?? 1,
-          filter: effectsCss(element().visual.style),
-          "backdrop-filter": backdropEffectsCss(element().visual.style),
-          "mix-blend-mode": element().visual.style?.blendMode ?? "normal",
+        data-unit-id={id}
+        class="nodetto-connector-unit"
+        classList={{
+          "nodetto-relation-dimmed": isRelationDimmed(id),
+          "nodetto-relation-focused": isRelationFocused(id),
+          "nodetto-relation-anchor": isRelationAnchor(id),
         }}
       >
-        <ConnectorView
-          element={element()}
-          context={contextFor(id)}
-          selected={isSelected(id)}
-        />
+        <g
+          style={{
+            "clip-path": clip(),
+            opacity: element().visual.style?.opacity ?? 1,
+            filter: effectsCss(element().visual.style),
+            "backdrop-filter": backdropEffectsCss(element().visual.style),
+            "mix-blend-mode": element().visual.style?.blendMode ?? "normal",
+          }}
+        >
+          <ConnectorView
+            element={element()}
+            context={contextFor(id)}
+            selected={isSelected(id)}
+          />
+        </g>
       </g>
     );
   };

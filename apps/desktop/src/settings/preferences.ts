@@ -10,6 +10,7 @@ export interface EditorPreferences {
   readonly showGrid: boolean;
   readonly showSlideArea?: boolean;
   readonly showRulers: boolean;
+  readonly erdRelationFocus?: boolean;
   readonly pagesListOpen: boolean;
   readonly layersOpen: boolean;
   readonly leftPaneOpen: boolean;
@@ -67,6 +68,9 @@ export function loadEditorPreferences(
         ? { showSlideArea: value["showSlideArea"] }
         : {}),
       showRulers: bool("showRulers"),
+      ...(typeof value["erdRelationFocus"] === "boolean"
+        ? { erdRelationFocus: value["erdRelationFocus"] }
+        : {}),
       pagesListOpen: bool("pagesListOpen"),
       layersOpen: bool("layersOpen"),
       leftPaneOpen: bool("leftPaneOpen"),

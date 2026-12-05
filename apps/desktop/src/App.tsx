@@ -40,6 +40,7 @@ import {
   type CadViewControls,
   CopyShapesDialog,
   effectiveShowSlideArea,
+  isErdFocusPage,
   Icon,
   type ActionContext,
   ContextMenu,
@@ -297,6 +298,9 @@ export function App(props: AppProps): JSX.Element {
   };
   const [showRulers, setShowRulers] = createSignal(preferences.showRulers);
   const changeShowRulers = setShowRulers;
+  const [erdRelationFocus, setErdRelationFocus] = createSignal(
+    preferences.erdRelationFocus === true,
+  );
   const [viewport, setViewport] = createSignal({ width: 0, height: 0 });
   const [editing, setEditing] = createSignal<EditingTarget | null>(null);
   const [contextMenu, setContextMenu] = createSignal<{
@@ -332,6 +336,7 @@ export function App(props: AppProps): JSX.Element {
           ? {}
           : { showSlideArea: showSlideArea() }),
         showRulers: showRulers(),
+        erdRelationFocus: erdRelationFocus(),
         pagesListOpen: pagesListOpen(),
         layersOpen: layersOpen(),
         leftPaneOpen: panes.leftPaneOpen(),
@@ -503,6 +508,15 @@ export function App(props: AppProps): JSX.Element {
     return (
       props.editor.store.getPage(props.editor.currentPageId)?.kind ===
       "breadboard"
+    );
+  };
+
+  const isErdFocusAvailable = (): boolean => {
+    editorSignals.rev();
+    const pageId = props.editor.currentPageId;
+    return isErdFocusPage(
+      props.editor.store.getPage(pageId)?.kind,
+      props.editor.store.getPageElements(pageId),
     );
   };
 
@@ -1047,6 +1061,7 @@ export function App(props: AppProps): JSX.Element {
               showGrid={showGrid()}
               showSlideArea={showSlideArea()}
               showRulers={showRulers()}
+              erdRelationFocus={erdRelationFocus()}
               onEditRequest={(id, region) => {
                 if (region === "title" || region === "body") {
                   requestEdit(id);
@@ -1167,6 +1182,10 @@ export function App(props: AppProps): JSX.Element {
                 setShowSlideArea(!effectiveSlideArea())
               }
               onShowRulersChange={changeShowRulers}
+              erdRelationFocus={erdRelationFocus()}
+              onErdRelationFocusChange={
+                isErdFocusAvailable() ? setErdRelationFocus : undefined
+              }
               compact={compactFooter()}
             />
           </div>

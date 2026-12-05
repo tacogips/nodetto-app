@@ -33,6 +33,8 @@ export interface ZoomControlsProps {
   readonly onShowSlideAreaChange?: (show: boolean) => void;
   readonly showRulers?: boolean;
   readonly onShowRulersChange?: (show: boolean) => void;
+  readonly erdRelationFocus?: boolean;
+  readonly onErdRelationFocusChange?: (enabled: boolean) => void;
   readonly onSnapChange: (snap: SnapSettings) => void;
   readonly onShowGridChange: (show: boolean) => void;
   /** Fold every control into the menu (for a narrow footer). */
@@ -164,6 +166,43 @@ export function ZoomControls(props: ZoomControlsProps): JSX.Element {
     </Show>
   );
 
+  const relationFocusButton = (): JSX.Element => (
+    <Show when={props.onErdRelationFocusChange}>
+      <button
+        type="button"
+        class="nodetto-zoom-button nodetto-zoom-toggle nodetto-relation-focus-toggle"
+        classList={{ "nodetto-active": props.erdRelationFocus === true }}
+        aria-label="Relation focus"
+        aria-pressed={props.erdRelationFocus === true}
+        title={
+          props.erdRelationFocus === true
+            ? "Disable relation focus on hover"
+            : "Highlight connected relations on hover"
+        }
+        onClick={() =>
+          props.onErdRelationFocusChange?.(props.erdRelationFocus !== true)
+        }
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="6" r="2.5" />
+          <circle cx="18" cy="18" r="2.5" />
+          <path d="M8.7 10.7 15.6 7.2M8.7 13.3l6.9 3.5" />
+        </svg>
+      </button>
+    </Show>
+  );
+
   return (
     <div
       class="nodetto-zoom-controls"
@@ -174,6 +213,7 @@ export function ZoomControls(props: ZoomControlsProps): JSX.Element {
       <Show when={!props.compact}>
         {zoomGroup()}
         {rulerButton()}
+        {relationFocusButton()}
       </Show>
       <details
         class="nodetto-view-menu"
@@ -234,6 +274,17 @@ export function ZoomControls(props: ZoomControlsProps): JSX.Element {
                 "Show rulers",
                 () => props.showRulers !== false,
                 () => props.onShowRulersChange?.(props.showRulers === false),
+              )}
+            </Show>
+            <Show when={props.onErdRelationFocusChange}>
+              {toggle(
+                "Relation focus",
+                "Highlight connected relations on hover",
+                () => props.erdRelationFocus === true,
+                () =>
+                  props.onErdRelationFocusChange?.(
+                    props.erdRelationFocus !== true,
+                  ),
               )}
             </Show>
           </Show>

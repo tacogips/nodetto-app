@@ -153,6 +153,11 @@ export * from "./presentation/index.ts";
 export { CopyShapesDialog } from "./CopyShapesDialog.tsx";
 export { PresentationSection } from "./inspector/PresentationSection.tsx";
 export { effectiveShowSlideArea } from "./canvas/slide-area.ts";
+export {
+  computeErdRelationFocus,
+  isErdFocusPage,
+  type ErdRelationFocus,
+} from "./canvas/erd-relation-focus.ts";
 export { AppDesignProblemsPanel } from "./AppDesignProblemsPanel.tsx";
 export { CompareDialog } from "./CompareDialog.tsx";
 

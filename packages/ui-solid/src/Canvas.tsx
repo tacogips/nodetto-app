@@ -83,6 +83,10 @@ import { GRID_SPACING, isConnector } from "./canvas/geometry.ts";
 import { createImageDrop, ImageDropStatus } from "./canvas/image-drop.tsx";
 import { listenForNavigationKeys } from "./canvas/navigation-keys.ts";
 import { createCulling } from "./canvas/culling.ts";
+import {
+  computeErdRelationFocus,
+  isErdFocusPage,
+} from "./canvas/erd-relation-focus.ts";
 import { createOverlayTargets } from "./canvas/overlay-targets.ts";
 import { SlideAreaOverlay } from "./canvas/SlideAreaOverlay.tsx";
 import { SelectionOutlines } from "./canvas/SelectionOutlines.tsx";
@@ -115,6 +119,8 @@ export interface NodettoCanvasProps {
   /** Omitted means automatic visibility based on slide size. */
   readonly showSlideArea?: boolean;
   readonly showRulers?: boolean;
+  /** When true on ERD pages, hovering a table or relation dims unrelated elements. */
+  readonly erdRelationFocus?: boolean;
   /** Resolved light/dark canvas per page kind; omitted keeps every page light. */
   readonly canvasBackground?: CanvasBackgroundSetting;
   /** Double-click, Enter/F2, or a freshly placed text element. */
@@ -427,6 +433,45 @@ function DiagramCanvas(
     zoom,
     interaction,
   });
+  const [erdHoveredId, setErdHoveredId] = createSignal<ElementId | null>(null);
+  const erdFocusAvailable = createMemo(() => {
+    signals.rev();
+    const pageKind = props.editor.store.getPage(
+      props.editor.currentPageId,
+    )?.kind;
+    return isErdFocusPage(pageKind, elements());
+  });
+  createEffect(() => {
+    signals.rev();
+    if (!props.erdRelationFocus || !erdFocusAvailable()) {
+      setErdHoveredId(null);
+    }
+  });
+  const erdRelationFocus = createMemo(() => {
+    if (!props.erdRelationFocus || !erdFocusAvailable()) return null;
+    return computeErdRelationFocus(elements(), erdHoveredId());
+  });
+  const updateErdHover = (event: PointerEvent): void => {
+    if (
+      !props.erdRelationFocus ||
+      !erdFocusAvailable() ||
+      !container ||
+      interaction.panning() ||
+      interaction.marquee() !== null ||
+      interaction.pending() !== null
+    ) {
+      if (erdHoveredId() !== null) setErdHoveredId(null);
+      return;
+    }
+    const rect = container.getBoundingClientRect();
+    const pagePoint = props.editor.camera.screenToPage({
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    });
+    const hit = props.editor.hitTest(pagePoint, context());
+    setErdHoveredId(hit);
+  };
+
   const { renderStableVisualUnit, renderConnector } = createVisualUnitRenderer({
     props,
     rev: signals.rev,
@@ -434,6 +479,7 @@ function DiagramCanvas(
     isSelected,
     scene: signals.scene,
     lowDetail,
+    erdRelationFocus,
   });
 
   return (
@@ -448,6 +494,7 @@ function DiagramCanvas(
         "nodetto-panning": interaction.panning(),
         "nodetto-connecting": interaction.pending() !== null,
         "nodetto-image-drop-active": imageDrop.active(),
+        "nodetto-erd-relation-focus-active": erdRelationFocus() !== null,
       }}
       tabindex="0"
       style={{
@@ -459,7 +506,11 @@ function DiagramCanvas(
         }px`,
       }}
       onPointerDown={interaction.onPointerDown}
-      onPointerMove={interaction.onPointerMove}
+      onPointerMove={(event) => {
+        interaction.onPointerMove(event);
+        updateErdHover(event);
+      }}
+      onPointerLeave={() => setErdHoveredId(null)}
       onPointerUp={interaction.onPointerUp}
       onPointerCancel={interaction.onPointerCancel}
       onWheel={interaction.onWheel}
@@ -490,7 +541,10 @@ function DiagramCanvas(
       onKeyUp={interaction.onKeyUp}
       onDblClick={interaction.onDoubleClick}
       onContextMenu={interaction.onContextMenu}
-      onBlur={() => interaction.onBlur()}
+      onBlur={() => {
+        setErdHoveredId(null);
+        interaction.onBlur();
+      }}
       onDragEnter={(event) => imageDrop.onDragEnter(event)}
       onDragOver={(event) => imageDrop.onDragOver(event)}
       onDragLeave={(event) => imageDrop.onDragLeave(event)}
