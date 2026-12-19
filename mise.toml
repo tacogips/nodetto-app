@@ -18,7 +18,9 @@ fi
 
 [tools]
 bun = "1.4.4"
-"github:leanprover/lean4" = "4.36.0"
+odin = "dev-2026-12"
+python = "3.13.18"
+java = "temurin-21.0.13.1+2.0.LTS"
 gitleaks = "latest"
 pre-commit = "latest"
 rust = "1.98"
@@ -143,3 +145,34 @@ description = "Build or upload the sandboxed Mac App Store GUI package"
 run = '''
 bash scripts/release-macos-app-store-local.sh "$@"
 '''
+
+[tools."github:quint-co/quint"]
+version = "0.35.0"
+format = "raw"
+bin = "quint"
+
+[tools."github:quint-co/quint".platforms]
+macos-x64 = { asset_pattern = "quint-macos-amd64" }
+macos-arm64 = { asset_pattern = "quint-macos-arm64" }
+linux-x64 = { asset_pattern = "quint-linux-amd64" }
+linux-arm64 = { asset_pattern = "quint-linux-arm64" }
+windows-x64 = { asset_pattern = "quint-pc-amd64.exe", bin = "quint.exe" }
+[tools."github:leanprover/lean4"]
+version = "4.36.0"
+strip_components = 1
+bin_path = "bin"
+filter_bins = ["lean", "lake"]
+
+[tools."github:leanprover/lean4".platforms]
+macos-x64 = { asset_pattern = "lean-*-darwin.tar.zst" }
+macos-arm64 = { asset_pattern = "lean-*-darwin_aarch64.tar.zst" }
+linux-x64 = { asset_pattern = "lean-*-linux.tar.zst" }
+linux-arm64 = { asset_pattern = "lean-*-linux_aarch64.tar.zst" }
+windows-x64 = { asset_pattern = "lean-*-windows.tar.zst" }
+
+[tasks."build:raven"]
+run = [
+  "mkdir -p .raven",
+  "odin build vendor/gekko/vendor/raven/cli -out:.raven/raven",
+  ".raven/raven self-link .raven",
+]

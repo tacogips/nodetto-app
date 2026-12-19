@@ -101,3 +101,19 @@ Do NOT add tool attribution or co-authorship information to commit messages. All
 ## Notes
 
 - Run secret-dependent commands through `kinko exec`; never commit secret values.
+
+## Odin migration
+
+Use docs/odin-migration.md for the macOS port. Use the odin-coding,
+odin-package-design, raven-lean and raven-quint skills. Build the pinned
+Raven CLI with mise run build:raven. Keep Metal inside Gekko. Run
+mise run verify:diagram for this journey. Preserve the legacy test task.
+## Temporary files
+
+Resolve `root=$(python3 -B scripts/odin_paths.py)` before changing HOME.
+This creates `$ODIN_BUILD_ROOT/<checkout>-<hash>`, where ODIN_BUILD_ROOT
+defaults to `$HOME/.builds/odin`. The hash is the first 12 hexadecimal digits
+of SHA-256 of the canonical absolute checkout path. Never hardcode a checkout
+name in the build root. For isolated runs use `mktemp -d "$root/run.XXXXXXXX"`.
+Point TMPDIR, TMP and TEMP at that private run directory and clean up only
+that run on exit. Keep Raven traces and verification binaries under `.raven`.

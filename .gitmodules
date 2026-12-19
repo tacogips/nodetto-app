@@ -1,0 +1,3 @@
+[submodule "vendor/gekko"]
+	path = vendor/gekko
+	url = https://github.com/tacogips/gekko.git

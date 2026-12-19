@@ -58,3 +58,7 @@ apps/desktop/src-tauri/binaries/
 
 # Lean build artifacts
 formal/.lake/
+
+/.raven
+/.riela/*
+!/.riela/workflows/
