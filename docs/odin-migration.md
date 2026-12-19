@@ -36,3 +36,17 @@ model alone cannot demonstrate a working window.
 
 All milestones are open until verified. Add external code only through
 pinned Git submodules. Use vendor/gekko/vendor/raven for verification.
+
+## Shared production geometry
+
+Use [viewport](../odin/viewport/viewport.odin) from the editor for zoom,
+preview and release. It maps the additive offset and hundredth ticks to
+Emaki's [shared input](../vendor/emaki/odin/diagram/shared-input.md).
+Pass original position and logical down and current points to drag_origin.
+Pass the current offset, anchor, ticks and signed request to zoom_to.
+The editor decides whether the gesture is admissible and whether to record
+history. Check the adapter with `odin test odin/viewport` and replay the
+actual editor against the independent model, including invalid inputs.
+
+The tracked vendor/gekko link resolves through Emaki's public odin/gekko
+path. Recursive submodule initialization pins a single Gekko revision.

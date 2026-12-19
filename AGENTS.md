@@ -117,3 +117,7 @@ of SHA-256 of the canonical absolute checkout path. Never hardcode a checkout
 name in the build root. For isolated runs use `mktemp -d "$root/run.XXXXXXXX"`.
 Point TMPDIR, TMP and TEMP at that private run directory and clean up only
 that run on exit. Keep Raven traces and verification binaries under `.raven`.
+
+For the native editor use the existing odin/viewport.zoom_to and
+drag_origin for both preview and release. These adapt Emaki's checked
+shared camera operations. See docs/odin-migration.md for the conventions.
