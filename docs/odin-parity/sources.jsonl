@@ -1,0 +1,88 @@
+{"id":"L.cli.arrange-bpmn","rev":"L","path":"docs/cli.md","start":368,"end":368,"anchor":"`--frames` and `--direction TB` exit 2","role":"doc"}
+{"id":"L.cli.arrange-check","rev":"L","path":"docs/cli.md","start":356,"end":356,"anchor":"(exit 1 when anything would change)","role":"doc"}
+{"id":"L.cli.arrange-layered","rev":"L","path":"docs/cli.md","start":356,"end":356,"anchor":"--mode tidy|overlaps|layered|route","role":"doc"}
+{"id":"L.cli.arrange-overlaps","rev":"L","path":"docs/cli.md","start":11,"end":11,"anchor":"--mode overlaps","role":"doc"}
+{"id":"L.cli.arrange-reset","rev":"L","path":"docs/cli.md","start":356,"end":356,"anchor":"`--reset-manual` applies only to layered and route","role":"doc"}
+{"id":"L.cli.arrange-write","rev":"L","path":"docs/cli.md","start":11,"end":11,"anchor":"arrange schema.jsonl --write","role":"doc"}
+{"id":"L.cli.bb-bom","rev":"L","path":"docs/cli.md","start":18,"end":18,"anchor":"breadboard bom board.jsonl --check board.bom.csv","role":"doc"}
+{"id":"L.cli.bb-gerber","rev":"L","path":"docs/cli.md","start":21,"end":21,"anchor":"breadboard gerber board.jsonl --output board-pcb.zip","role":"doc"}
+{"id":"L.cli.bb-import","rev":"L","path":"docs/cli.md","start":23,"end":23,"anchor":"breadboard import circuit.kicad_sch --output board.jsonl","role":"doc"}
+{"id":"L.cli.bb-kicad","rev":"L","path":"docs/cli.md","start":19,"end":19,"anchor":"breadboard netlist board.jsonl --format kicad --output board.net","role":"doc"}
+{"id":"L.cli.bb-spice","rev":"L","path":"docs/cli.md","start":20,"end":20,"anchor":"breadboard netlist board.jsonl --format spice --output board.cir","role":"doc"}
+{"id":"L.cli.bpmn-drift","rev":"L","path":"docs/cli.md","start":51,"end":51,"anchor":"`bpmn export --check` exits 1 on drift","role":"doc"}
+{"id":"L.cli.bpmn-export","rev":"L","path":"docs/cli.md","start":17,"end":17,"anchor":"bpmn export process.jsonl --page process --check process.bpmn","role":"doc"}
+{"id":"L.cli.bpmn-import","rev":"L","path":"docs/cli.md","start":16,"end":16,"anchor":"bpmn import process.bpmn --output process.jsonl","role":"doc"}
+{"id":"L.cli.bpmn-strict","rev":"L","path":"docs/cli.md","start":50,"end":50,"anchor":"exit 3 with `--strict`","role":"doc"}
+{"id":"L.cli.cad-check","rev":"L","path":"docs/cli.md","start":106,"end":106,"anchor":"cad check bracket.jsonl","role":"doc"}
+{"id":"L.cli.cad-json","rev":"L","path":"docs/cli.md","start":107,"end":107,"anchor":"Angle bracket\" --json","role":"doc"}
+{"id":"L.cli.ddl-check","rev":"L","path":"docs/cli.md","start":9,"end":9,"anchor":"--strict --check schema.sql","role":"doc"}
+{"id":"L.cli.ddl-dialect","rev":"L","path":"docs/cli.md","start":8,"end":8,"anchor":"--dialect postgresql","role":"doc"}
+{"id":"L.cli.ddl-drift-exit","rev":"L","path":"docs/cli.md","start":30,"end":30,"anchor":"exits 1 when the file is out of date","role":"doc"}
+{"id":"L.cli.ddl-emit","rev":"L","path":"docs/cli.md","start":8,"end":8,"anchor":"ddl schema.jsonl --dialect postgresql --strict --output schema.sql","role":"doc"}
+{"id":"L.cli.ddl-page","rev":"L","path":"docs/cli.md","start":29,"end":29,"anchor":"`--page <id or name>`","role":"doc"}
+{"id":"L.cli.ddl-strict","rev":"L","path":"docs/cli.md","start":30,"end":30,"anchor":"`--strict` exits 3 when the export","role":"doc"}
+{"id":"L.cli.ddl-usage","rev":"L","path":"docs/cli.md","start":31,"end":31,"anchor":"usage or parse errors exit 2","role":"doc"}
+{"id":"L.cli.edit-dryrun","rev":"L","path":"docs/cli.md","start":175,"end":175,"anchor":"`--dry-run`","role":"doc"}
+{"id":"L.cli.edit-ops","rev":"L","path":"docs/cli.md","start":147,"end":147,"anchor":"edit flow.jsonl --ops ops.json --snapshot .last.jsonl","role":"doc"}
+{"id":"L.cli.edit-order","rev":"L","path":"docs/cli.md","start":178,"end":178,"anchor":"\"op\":\"order\"","role":"doc"}
+{"id":"L.cli.edit-scale","rev":"L","path":"docs/cli.md","start":172,"end":172,"anchor":"\"op\":\"scale\"","role":"doc"}
+{"id":"L.cli.export-pdf","rev":"L","path":"docs/cli.md","start":152,"end":152,"anchor":"--format pdf --pdf-page a4","role":"doc"}
+{"id":"L.cli.export-png","rev":"L","path":"docs/cli.md","start":150,"end":150,"anchor":"export flow.jsonl --page Flow --format png --output /tmp/flow.png","role":"doc"}
+{"id":"L.cli.format-check","rev":"L","path":"docs/cli.md","start":10,"end":10,"anchor":"format schema.jsonl --check","role":"doc"}
+{"id":"L.cli.format-write","rev":"L","path":"docs/cli.md","start":10,"end":10,"anchor":"# or --write","role":"doc"}
+{"id":"L.cli.gerber-export","rev":"L","path":"docs/cli.md","start":25,"end":25,"anchor":"gerber export board.jsonl --output board-edited.zip","role":"doc"}
+{"id":"L.cli.gerber-import","rev":"L","path":"docs/cli.md","start":24,"end":24,"anchor":"gerber import board-gerbers.zip --output board.jsonl","role":"doc"}
+{"id":"L.cli.inspect-json","rev":"L","path":"docs/cli.md","start":142,"end":142,"anchor":"(or --format json)","role":"doc"}
+{"id":"L.cli.inspect-run","rev":"L","path":"docs/cli.md","start":142,"end":142,"anchor":"inspect flow.jsonl","role":"doc"}
+{"id":"L.cli.lint-exit","rev":"L","path":"docs/cli.md","start":42,"end":42,"anchor":"1 when error-level","role":"doc"}
+{"id":"L.cli.lint-fix","rev":"L","path":"docs/cli.md","start":373,"end":373,"anchor":"lint flow.jsonl --fix","role":"doc"}
+{"id":"L.cli.lint-fontdir","rev":"L","path":"docs/cli.md","start":45,"end":45,"anchor":"`lint --font-dir <dir>`","role":"doc"}
+{"id":"L.cli.lint-metrics","rev":"L","path":"docs/cli.md","start":374,"end":374,"anchor":"lint flow.jsonl --metrics --format json","role":"doc"}
+{"id":"L.cli.lint-run","rev":"L","path":"docs/cli.md","start":15,"end":15,"anchor":"lint process.jsonl --format text","role":"doc"}
+{"id":"L.cli.lint-strict","rev":"L","path":"docs/cli.md","start":43,"end":43,"anchor":"it has no `--strict`","role":"doc"}
+{"id":"L.cli.mcp-serve","rev":"L","path":"docs/cli.md","start":303,"end":303,"anchor":"Run `nodetto-cli mcp` to expose every CLI operation","role":"doc"}
+{"id":"L.cli.merge-driver","rev":"L","path":"docs/cli.md","start":424,"end":424,"anchor":"nodetto-cli merge %O %A %B --output %A","role":"doc"}
+{"id":"L.cli.open-mcp","rev":"L","path":"docs/cli.md","start":324,"end":324,"anchor":"`nodetto_open`","role":"doc"}
+{"id":"L.cli.pcb-import","rev":"L","path":"docs/cli.md","start":95,"end":95,"anchor":"pcb import board.kicad_pcb --output board.jsonl","role":"doc"}
+{"id":"L.cli.table-csv","rev":"L","path":"docs/cli.md","start":60,"end":60,"anchor":"--csv <file>","role":"doc"}
+{"id":"L.cli.table-data","rev":"L","path":"docs/cli.md","start":60,"end":60,"anchor":"--data <json>","role":"doc"}
+{"id":"L.cli.table-noheader","rev":"L","path":"docs/cli.md","start":60,"end":60,"anchor":"[--no-header]","role":"doc"}
+{"id":"L.cli.table-position","rev":"L","path":"docs/cli.md","start":60,"end":60,"anchor":"[--x <n> --y <n>]","role":"doc"}
+{"id":"L.cli.table-position-pair","rev":"L","path":"docs/cli.md","start":72,"end":72,"anchor":"Supply `--x` and `--y` together","role":"doc"}
+{"id":"L.cli.table-set-cell","rev":"L","path":"docs/cli.md","start":61,"end":61,"anchor":"--cell <row>:<col>","role":"doc"}
+{"id":"L.cli.table-source-count","rev":"L","path":"docs/cli.md","start":66,"end":66,"anchor":"Create accepts exactly one source","role":"doc"}
+{"id":"L.cli.table-tsv","rev":"L","path":"docs/cli.md","start":60,"end":60,"anchor":"--tsv <file>","role":"doc"}
+{"id":"L.cli.validate-run","rev":"L","path":"docs/cli.md","start":14,"end":14,"anchor":"validate schema.jsonl","role":"doc"}
+{"id":"L.cli.validate-strict","rev":"L","path":"docs/cli.md","start":299,"end":299,"anchor":"validate doc.jsonl --strict` to exit 3","role":"doc"}
+{"id":"L.hist.composing","rev":"L","path":"apps/desktop/src/history-shortcuts.ts","start":8,"end":15,"anchor":"event.isComposing","role":"code"}
+{"id":"L.hist.ctrl","rev":"L","path":"apps/desktop/src/history-shortcuts.ts","start":8,"end":15,"anchor":"event.ctrlKey","role":"code"}
+{"id":"L.hist.editable","rev":"L","path":"apps/desktop/src/history-shortcuts.ts","start":8,"end":15,"anchor":"isEditableTarget(event.target)","role":"code"}
+{"id":"L.hist.redo-shift","rev":"L","path":"apps/desktop/src/history-shortcuts.ts","start":16,"end":23,"anchor":"event.shiftKey) history.redo();","role":"code"}
+{"id":"L.hist.redo-y","rev":"L","path":"apps/desktop/src/history-shortcuts.ts","start":16,"end":23,"anchor":"key === \"y\"","role":"code"}
+{"id":"L.hist.undo","rev":"L","path":"apps/desktop/src/history-shortcuts.ts","start":16,"end":23,"anchor":"else history.undo();","role":"code"}
+{"id":"O.cmd-coords","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":80,"end":88,"anchor":"invalid coordinates","role":"code"}
+{"id":"O.cmd-dest","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":88,"end":99,"anchor":"unable to open destination directory","role":"code"}
+{"id":"O.cmd-inspect","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":68,"end":85,"anchor":"args[0] == \"inspect\"","role":"code"}
+{"id":"O.cmd-move-args","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":56,"end":66,"anchor":"case \"move\":","role":"code"}
+{"id":"O.cmd-open","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":40,"end":60,"anchor":"host.run_page","role":"code"}
+{"id":"O.cmd-open-args","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":30,"end":41,"anchor":"args[2] != \"--page\"","role":"code"}
+{"id":"O.cmd-plan","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":82,"end":90,"anchor":"document.candidate_move","role":"code"}
+{"id":"O.cmd-save","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":94,"end":102,"anchor":"document.source_save","role":"code"}
+{"id":"O.cmd-switch","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":56,"end":68,"anchor":"unknown command","role":"code"}
+{"id":"O.cmd-usage","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":42,"end":50,"anchor":"usage: nodetto open FILE [--page ID]","role":"code"}
+{"id":"O.cmd-validate","rev":"O","path":"odin/cmd/nodetto/commands.odin","start":64,"end":74,"anchor":"args[0] == \"validate\"","role":"code"}
+{"id":"O.main-command","rev":"O","path":"odin/cmd/nodetto/main.odin","start":8,"end":13,"anchor":"return command(os.args[1:])","role":"code"}
+{"id":"O.main-sample","rev":"O","path":"odin/cmd/nodetto/main.odin","start":8,"end":13,"anchor":"return host.run()","role":"code"}
+{"id":"O.page-begin","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":50,"end":90,"anchor":"editor.page_begin","role":"code"}
+{"id":"O.page-connector","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":60,"end":80,"anchor":"a.selected_connector = strings.clone(edge.id)","role":"code"}
+{"id":"O.page-ctrl","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":118,"end":126,"anchor":".Control in event.modifiers","role":"code"}
+{"id":"O.page-display","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":118,"end":128,"anchor":"window.request_display(w)","role":"code"}
+{"id":"O.page-guard","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":118,"end":126,"anchor":".Command not_in event.modifiers","role":"code"}
+{"id":"O.page-key","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":102,"end":130,"anchor":"page_key :: proc","role":"code"}
+{"id":"O.page-pan","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":94,"end":104,"anchor":"editor.page_pan","role":"code"}
+{"id":"O.page-pointer","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":48,"end":90,"anchor":"page_pointer :: proc","role":"code"}
+{"id":"O.page-redo","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":118,"end":128,"anchor":"editor.page_redo","role":"code"}
+{"id":"O.page-release","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":78,"end":90,"anchor":"editor.page_release","role":"code"}
+{"id":"O.page-save","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":104,"end":124,"anchor":"document.source_save_working","role":"code"}
+{"id":"O.page-scroll","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":92,"end":104,"anchor":"page_scroll :: proc","role":"code"}
+{"id":"O.page-undo","rev":"O","path":"odin/cmd/nodetto/host/page.odin","start":118,"end":128,"anchor":"editor.page_undo","role":"code"}

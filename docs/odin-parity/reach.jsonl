@@ -1,0 +1,72 @@
+{"id":"cli.arrange.check","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no arrange command in Odin dispatch"}
+{"id":"cli.arrange.mode.layered","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no arrange command or layered layout in Odin dispatch"}
+{"id":"cli.arrange.mode.overlaps","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no arrange command in Odin dispatch"}
+{"id":"cli.arrange.reset-manual","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no arrange command in Odin dispatch"}
+{"id":"cli.arrange.usage.bpmn-reject","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no arrange command and no BPMN page kind in Odin dispatch"}
+{"id":"cli.arrange.write","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no arrange command in Odin dispatch"}
+{"id":"cli.bb.bom","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no breadboard command in Odin dispatch"}
+{"id":"cli.bb.bom-check","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no breadboard command in Odin dispatch"}
+{"id":"cli.bb.gerber","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no breadboard command in Odin dispatch"}
+{"id":"cli.bb.import","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no breadboard command in Odin dispatch"}
+{"id":"cli.bb.netlist.kicad","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no breadboard command in Odin dispatch"}
+{"id":"cli.bb.netlist.spice","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no breadboard command in Odin dispatch"}
+{"id":"cli.bpmn.export","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no bpmn command in Odin dispatch"}
+{"id":"cli.bpmn.export-check","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no bpmn command in Odin dispatch"}
+{"id":"cli.bpmn.import","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no bpmn command in Odin dispatch"}
+{"id":"cli.bpmn.strict","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no bpmn command in Odin dispatch"}
+{"id":"cli.cad.check","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no cad command in Odin dispatch"}
+{"id":"cli.cad.check.json","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no cad command in Odin dispatch"}
+{"id":"cli.command.unknown","state":"exposed","route":{"entry":"O.main-command","guard":"O.cmd-switch","transition":"O.cmd-switch","effect":"O.cmd-switch"},"searched":[],"gaps":"exit status and stderr text only; no user journey recorded in this audit"}
+{"id":"cli.ddl.check","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no ddl command in Odin dispatch"}
+{"id":"cli.ddl.dialect","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no ddl command in Odin dispatch"}
+{"id":"cli.ddl.emit","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no ddl command in Odin dispatch"}
+{"id":"cli.ddl.page","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no ddl command in Odin dispatch"}
+{"id":"cli.ddl.strict","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no ddl command in Odin dispatch"}
+{"id":"cli.ddl.usage.error","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no ddl command in Odin dispatch"}
+{"id":"cli.edit.dry-run","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no edit command in Odin dispatch"}
+{"id":"cli.edit.op.order","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no edit command in Odin dispatch"}
+{"id":"cli.edit.op.scale","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no edit command in Odin dispatch"}
+{"id":"cli.edit.ops","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no edit command in Odin dispatch; only the single move command exists"}
+{"id":"cli.export.pdf","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no export command in Odin dispatch"}
+{"id":"cli.export.png","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no export command in Odin dispatch"}
+{"id":"cli.format.check","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no format command in Odin dispatch"}
+{"id":"cli.format.write","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no format command in Odin dispatch"}
+{"id":"cli.gerber.export","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no gerber command in Odin dispatch"}
+{"id":"cli.gerber.import","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no gerber command in Odin dispatch"}
+{"id":"cli.inspect.format.json","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"inspect requires exactly two arguments so no --format flag is accepted"}
+{"id":"cli.inspect.run","state":"partial","route":{"entry":"O.main-command","guard":"O.cmd-switch","transition":"O.cmd-inspect","effect":"O.cmd-inspect"},"searched":[],"gaps":"prints a JSON summary only; the compact outline, short ids and semantic fields are not produced"}
+{"id":"cli.lint.exit.error","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no lint command in Odin dispatch"}
+{"id":"cli.lint.fix","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no lint command in Odin dispatch"}
+{"id":"cli.lint.font-dir","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no lint command in Odin dispatch"}
+{"id":"cli.lint.metrics","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no lint command in Odin dispatch"}
+{"id":"cli.lint.run","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no lint command in Odin dispatch"}
+{"id":"cli.lint.strict.rejected","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no lint command in Odin dispatch"}
+{"id":"cli.mcp.serve","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no mcp command in Odin dispatch"}
+{"id":"cli.merge.driver","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no merge command in Odin dispatch"}
+{"id":"cli.move.destination","state":"exposed","route":{"entry":"O.main-command","guard":"O.cmd-move-args","transition":"O.cmd-dest","effect":"O.cmd-save"},"searched":[],"gaps":"document module internals are covered by the existing document gate and are not re-traced here"}
+{"id":"cli.move.invalid-coordinates","state":"exposed","route":{"entry":"O.main-command","guard":"O.cmd-move-args","transition":"O.cmd-coords","effect":"O.cmd-coords"},"searched":[],"gaps":"stderr text and exit status only"}
+{"id":"cli.move.run","state":"exposed","route":{"entry":"O.main-command","guard":"O.cmd-move-args","transition":"O.cmd-plan","effect":"O.cmd-save"},"searched":[],"gaps":"document module internals are covered by the existing document gate and are not re-traced here"}
+{"id":"cli.open.page-option","state":"exposed","route":{"entry":"O.main-command","guard":"O.cmd-open-args","transition":"O.cmd-open","effect":"O.cmd-open"},"searched":[],"gaps":"window contents are covered by the existing page gate and are not re-traced here"}
+{"id":"cli.open.run","state":"partial","route":{"entry":"O.main-command","guard":"O.cmd-usage","transition":"O.cmd-open","effect":"O.cmd-open"},"searched":[],"gaps":"opens a native page window; the legacy flow hands the file to the desktop app and is not reproduced"}
+{"id":"cli.pcb.import","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no pcb command in Odin dispatch"}
+{"id":"cli.sample.run","state":"exposed","route":{"entry":"O.main-sample","guard":"O.main-sample","transition":"O.main-sample","effect":"O.main-sample"},"searched":[],"gaps":"sample window only; no document is opened"}
+{"id":"cli.table.create.csv","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.table.create.data","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.table.create.no-header","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.table.create.position","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.table.create.position-error","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.table.create.source-count-error","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.table.create.tsv","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.table.set.cell","state":"absent","route":null,"searched":["O.cmd-switch"],"gaps":"no table command in Odin dispatch"}
+{"id":"cli.validate.run","state":"partial","route":{"entry":"O.main-command","guard":"O.cmd-switch","transition":"O.cmd-validate","effect":"O.cmd-validate"},"searched":[],"gaps":"prints a fixed valid flag; warnings, diagnostics and legacy exit codes are not produced"}
+{"id":"cli.validate.strict","state":"absent","route":null,"searched":["O.cmd-validate"],"gaps":"validate accepts exactly one FILE argument so --strict is rejected as invalid arguments"}
+{"id":"desktop.history.guard.composing","state":"absent","route":null,"searched":["O.page-key"],"gaps":"page_key has no composition check"}
+{"id":"desktop.history.guard.editable-target","state":"absent","route":null,"searched":["O.page-key"],"gaps":"page_key has no editable-target check; the page has no text fields"}
+{"id":"desktop.history.redo.meta-y","state":"exposed","route":{"entry":"O.page-key","guard":"O.page-guard","transition":"O.page-redo","effect":"O.page-display"},"searched":[],"gaps":"user journey not run in this audit"}
+{"id":"desktop.history.redo.shift-meta-z","state":"exposed","route":{"entry":"O.page-key","guard":"O.page-guard","transition":"O.page-redo","effect":"O.page-display"},"searched":[],"gaps":"user journey not run in this audit"}
+{"id":"desktop.history.undo.ctrl-z","state":"absent","route":null,"searched":["O.page-ctrl"],"gaps":"a Control modifier makes page_key return false"}
+{"id":"desktop.history.undo.meta-z","state":"exposed","route":{"entry":"O.page-key","guard":"O.page-guard","transition":"O.page-undo","effect":"O.page-display"},"searched":[],"gaps":"user journey not run in this audit"}
+{"id":"desktop.page.pointer.drag-node","state":"exposed","route":{"entry":"O.page-pointer","guard":"O.page-begin","transition":"O.page-begin","effect":"O.page-release"},"searched":[],"gaps":"editor module internals are covered by existing gates and are not re-traced here"}
+{"id":"desktop.page.pointer.select-connector","state":"exposed","route":{"entry":"O.page-pointer","guard":"O.page-connector","transition":"O.page-connector","effect":"O.page-connector"},"searched":[],"gaps":"highlight is drawn in page_draw, which is not cited"}
+{"id":"desktop.page.save.meta-s","state":"exposed","route":{"entry":"O.page-key","guard":"O.page-save","transition":"O.page-save","effect":"O.page-display"},"searched":[],"gaps":"conflict and failure branches share this span and need their own journeys"}
+{"id":"desktop.page.scroll.pan","state":"exposed","route":{"entry":"O.page-scroll","guard":"O.page-scroll","transition":"O.page-pan","effect":"O.page-pan"},"searched":[],"gaps":"user journey not run in this audit"}
