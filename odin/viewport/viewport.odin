@@ -29,3 +29,11 @@ drag_origin :: proc "contextless" (initial, press, cursor: [2]f64, ticks: int) -
 	if ticks < MIN_TICKS || ticks > MAX_TICKS {return initial,false}
 	return dg.camera_drag_origin(initial,press,cursor,u32(ticks),TICKS_PER_UNIT)
 }
+
+// Pointer picking uses half-open extents even when the spatial query is closed.
+hit_box :: proc "contextless" (origin, size, point: [2]f64) -> bool {
+	end := origin + size
+	if !dg.is_finite(origin.x) || !dg.is_finite(origin.y) ||
+	   !dg.is_finite(end.x) || !dg.is_finite(end.y) {return false}
+	return dg.rect_hit_half_open({origin.x, origin.y, end.x, end.y}, point.x, point.y)
+}

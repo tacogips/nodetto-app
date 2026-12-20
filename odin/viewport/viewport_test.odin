@@ -36,3 +36,12 @@ gesture_translation :: proc(t:^testing.T) {
 	bad,pass := drag_origin(pos,start,{100,math.QNAN_F64},125)
 	testing.expect(t,!pass && bad == pos)
 }
+
+@(test)
+box_bounds :: proc(t: ^testing.T) {
+	testing.expect(t, hit_box({0,0},{5,3},{0,0}))
+	testing.expect(t, !hit_box({0,0},{5,3},{5,1}))
+	testing.expect(t, !hit_box({0,0},{5,3},{1,3}))
+	testing.expect(t, !hit_box({0,0},{0,3},{0,1}))
+	testing.expect(t, !hit_box({1e308,0},{1e308,3},{1e308,1}))
+}

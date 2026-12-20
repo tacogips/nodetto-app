@@ -121,3 +121,4 @@ that run on exit. Keep Raven traces and verification binaries under `.raven`.
 For the native editor use the existing odin/viewport.zoom_to and
 drag_origin for both preview and release. These adapt Emaki's checked
 shared camera operations. See docs/odin-migration.md for the conventions.
+Use viewport.hit_box for rectangular selection. Include scripts/check_shared_geometry.py in native verification and direct all Odin test outputs to Raven home.
