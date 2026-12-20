@@ -6,6 +6,7 @@ import ed "../../odin/editor"
 @(test)
 selection_seam :: proc(t: ^testing.T) {
 	e := ed.init()
+ defer ed.destroy(&e)
 	e.document.origins = {{0,0}, {100,0}}
 	for p in ([][2]f64{{200,30}, {50,60}, {100,60}}) {
 		testing.expect(t, !ed.begin(&e,p) && e.selected == -1)

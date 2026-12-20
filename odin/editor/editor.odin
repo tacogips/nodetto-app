@@ -6,8 +6,7 @@ import viewport "../viewport"
 Document :: struct { origins: [2][2]f64 }
 Editor :: struct {
  document: Document,
- history: [64]Document,
- history_pos, history_len: int,
+ history: History,
  offset: [2]f64,
  ticks: int,
  selected: int, // -1 means no selection
@@ -16,8 +15,10 @@ Editor :: struct {
  press, original, preview: [2]f64,
 }
 
-init :: proc() -> Editor {
- return Editor{document = Document{origins = {[2]f64{80, 100}, [2]f64{360, 100}}}, ticks = 100, selected = -1, focused = true}
+init :: proc(allocator := context.allocator, history_limit := -1) -> Editor {
+ limit := history_limit
+ if limit < 0 || limit > MAX_HISTORY_LIMIT {limit = configured_history_limit()}
+ return Editor{history = {allocator = allocator, limit = limit}, document = Document{origins = {[2]f64{80, 100}, [2]f64{360, 100}}}, ticks = 100, selected = -1, focused = true}
 }
 
 visible_origin :: proc(e: ^Editor, id: int) -> [2]f64 {
@@ -69,36 +70,5 @@ begin :: proc(e: ^Editor, point: [2]f64) -> bool {
  if e.selected < 0 {return false}
  e.press, e.original, e.preview = point, e.document.origins[e.selected], e.document.origins[e.selected]
  e.dragging = true
- return true
-}
-
-release :: proc(e: ^Editor, point: [2]f64) -> bool {
- if !move(e, point) {return false}
- e.dragging = false
- if e.preview == e.original {return true}
- if e.history_pos == len(e.history) {
-  for i in 1..<len(e.history) {e.history[i-1] = e.history[i]}
-  e.history_len -= 1
-  e.history_pos -= 1
- }
- e.history_len = e.history_pos
- e.history[e.history_pos] = e.document
- e.history_pos += 1
- e.history_len = e.history_pos
- e.document.origins[e.selected] = e.preview
- return true
-}
-
-undo :: proc(e: ^Editor) -> bool {
- if !e.focused || e.dragging || e.history_pos == 0 {return false}
- e.history_pos -= 1
- e.document, e.history[e.history_pos] = e.history[e.history_pos], e.document
- return true
-}
-
-redo :: proc(e: ^Editor) -> bool {
- if !e.focused || e.dragging || e.history_pos == e.history_len {return false}
- e.document, e.history[e.history_pos] = e.history[e.history_pos], e.document
- e.history_pos += 1
  return true
 }

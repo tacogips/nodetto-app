@@ -176,3 +176,8 @@ run = [
   "odin build vendor/gekko/vendor/raven/cli -out:.raven/raven",
   ".raven/raven self-link .raven",
 ]
+
+[tasks."verify:history"]
+description = "Check bounded editor history, allocation failures and live resizing"
+depends = ["build:raven"]
+run = "python3 -B tests/odin/history_regression/check.py"
