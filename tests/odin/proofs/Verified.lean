@@ -340,3 +340,18 @@ theorem bounded_evict_roundtrip (d : BoundedHistory) (x : Int) (ok : Bool)
     rw [← lenTail]
     simp
   simp [boundedUndo, boundedRedo, lookup, Nat.ne_of_gt pos, Nat.sub_add_cancel pos]
+
+-- A reset or camera mismatch rebases on the current camera, and rejection clears carry.
+def wheelBase (active matching : Bool) (carry current : Nat) : Nat :=
+  if active && matching then carry else current
+
+theorem wheel_reset (matching : Bool) (carry current : Nat) :
+    wheelBase false matching carry current = current := by simp [wheelBase]
+
+theorem wheel_mismatch (active : Bool) (carry current : Nat) :
+    wheelBase active false carry current = current := by simp [wheelBase]
+
+def wheelCommit (accepted : Bool) (carry : Nat) : Option Nat :=
+  if accepted then some carry else none
+
+theorem wheel_rejected (carry : Nat) : wheelCommit false carry = none := by simp [wheelCommit]

@@ -20,6 +20,7 @@ App :: struct {
  history_limit_override: ^int,
  suppress_decorations: bool,
  editor: editor.Editor,
+ wheel: adapter.Wheel_State,
 }
 
 pointer :: proc(w: ^window.Window, user: rawptr, event: window.Pointer) {
@@ -27,7 +28,7 @@ pointer :: proc(w: ^window.Window, user: rawptr, event: window.Pointer) {
  a := (^App)(h.user)
  kind: adapter.Event_Kind
  #partial switch event.kind {
- case .Down: kind = .Pointer_Down
+ case .Down: kind = .Pointer_Down; a.wheel = {}
  case .Drag: kind = .Pointer_Move
  case .Up: kind = .Pointer_Up
  case: return
@@ -38,6 +39,7 @@ pointer :: proc(w: ^window.Window, user: rawptr, event: window.Pointer) {
 focus :: proc(w: ^window.Window, user: rawptr, active: bool) {
  h := (^paint.Host)(user)
  a := (^App)(h.user)
+ if !active {a.wheel = {}}
  kind := adapter.Event_Kind.Blur
  if active {kind = .Focus}
  if adapter.route(&a.editor, {kind, {}, 0}) {window.request_display(w)}
@@ -46,13 +48,20 @@ focus :: proc(w: ^window.Window, user: rawptr, active: bool) {
 scroll :: proc(w: ^window.Window, user: rawptr, event: window.Scroll) {
  h := (^paint.Host)(user)
  a := (^App)(h.user)
- if .Command not_in event.modifiers && .Control not_in event.modifiers {return}
- request, ok := adapter.wheel_ticks(a.editor.ticks, event.dy, event.precise)
- if !ok {return}
- if adapter.route(&a.editor, {.Zoom, {event.x, event.y}, request}) {window.request_display(w)}
+ if .Command not_in event.modifiers && .Control not_in event.modifiers {a.wheel = {}; return}
+ // NSEventPhase: began=1, ended=8, cancelled=16.
+ if event.phase & 16 != 0 {a.wheel = {}; return}
+ if event.phase & 1 != 0 {a.wheel = {}}
+ if adapter.wheel_apply(&a.wheel, &a.editor, {event.x, event.y}, event.dy, event.precise) {window.request_display(w)}
+ if event.phase & 8 != 0 {a.wheel = {}}
 }
 
 key :: proc(w: ^window.Window, user: rawptr, event: window.Key) -> bool {
+ if event.kind == .Flags_Changed && .Command not_in event.modifiers && .Control not_in event.modifiers {
+  h := (^paint.Host)(user)
+  a := (^App)(h.user)
+  a.wheel = {}
+ }
  if event.kind != .Down || .Option in event.modifiers || (.Command not_in event.modifiers && .Control not_in event.modifiers) {return false}
  if event.key_code != 6 && event.key_code != 16 {return false}
  h := (^paint.Host)(user)

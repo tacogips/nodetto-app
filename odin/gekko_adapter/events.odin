@@ -34,7 +34,8 @@ route :: proc(e: ^editor.Editor, event: Event) -> bool {
  case .Redo:
   return editor.travel(e, .Redo).redraw
  case .Zoom:
-  return editor.zoom(e, event.point, event.zoom_ticks)
+  old_ticks, old_offset := e.ticks, e.offset
+  return editor.zoom(e, event.point, event.zoom_ticks) && (e.ticks != old_ticks || e.offset != old_offset)
  }
  return false
 }
