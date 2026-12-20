@@ -61,6 +61,14 @@ hidden directories. Use the compiler closure check below for indirect imports.
    mise exec -- python .agents/skills/odin-package-design/scripts/deps.py counter
    ```
 
+   The helper requires `vendor/gekko/vendor/raven/cli/build_paths.py`.
+   If it is missing, run `git submodule update --init --recursive` before
+   retrying. Raven selects `RAVEN_BUILD_ROOT` first, then `build.build-dir`
+   in its user configuration, then its per-checkout default. A stale
+   `_apalache-out` link blocks compilation even when `.raven` is valid.
+   The helper never migrates data. Inspect configuration and both links when
+   placement fails.
+
    Replace `counter` with the actual entry directory. Reproduce local
    collection flags with `--collection name=path` for each collection.
    Pass each project-defined compiler attribute as `--attribute NAME`.

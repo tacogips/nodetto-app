@@ -1,8 +1,10 @@
 """Check the Odin compiler's local source closure for one entry package."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 
@@ -37,8 +39,39 @@ def main():
     if any(not name.isidentifier() for name in args.attribute):
         parser.error("expected an attribute name")
     attributes = ["-custom-attribute:" + ",".join(args.attribute)] if args.attribute else []
-    work = root / ".raven"
-    work.mkdir(exist_ok=True)
+    active = root / ".raven"
+    resolver = root / "vendor/gekko/vendor/raven/cli/build_paths.py"
+    if not resolver.is_file():
+        print("Raven companion is missing; run git submodule update --init --recursive", file=sys.stderr)
+        return 1
+    command = [sys.executable, "-I", "-B", str(resolver), "--project", str(root)]
+
+    def query(flag):
+        result = subprocess.run([*command, flag], stdout=subprocess.PIPE)
+        if result.returncode:
+            raise RuntimeError("Raven path lookup failed")
+        value = os.fsdecode(result.stdout.removesuffix(b"\n"))
+        if not value or not Path(value).is_absolute():
+            raise RuntimeError("Raven returned an invalid absolute path")
+        return Path(value)
+
+    try:
+        expected = query("--print-path")
+        if expected.is_symlink():
+            raise RuntimeError("configured Raven destination is a symlink")
+        if os.path.lexists(active):
+            if not active.is_symlink() or not active.is_dir() or active.resolve(strict=True) != expected:
+                raise RuntimeError("active Raven home does not match configured placement")
+        result = subprocess.run(command)
+        if result.returncode:
+            raise RuntimeError("Raven preparation failed")
+        work = query("--print-home")
+        if (expected.is_symlink() or not active.is_symlink() or not active.is_dir()
+                or work != expected or active.resolve(strict=True) != expected):
+            raise RuntimeError("prepared Raven home does not match configured placement")
+    except (OSError, RuntimeError) as error:
+        print(f"Invalid Raven home: {error}; inspect configuration and both .raven and _apalache-out links before retrying", file=sys.stderr)
+        return 1
     with tempfile.TemporaryDirectory(dir=work, prefix="deps.") as tmp:
         report = Path(tmp) / "files.json"
         status = subprocess.run([
