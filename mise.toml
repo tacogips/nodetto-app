@@ -170,9 +170,17 @@ linux-x64 = { asset_pattern = "lean-*-linux.tar.zst" }
 linux-arm64 = { asset_pattern = "lean-*-linux_aarch64.tar.zst" }
 windows-x64 = { asset_pattern = "lean-*-windows.tar.zst" }
 
+[tasks."builds:prepare"]
+description = "Link verification output to the configured per-checkout Raven directory"
+run = "python -B vendor/gekko/vendor/raven/cli/build_paths.py --project ."
+
+[tasks."builds:migrate"]
+description = "Move existing verification outputs when no checks are running"
+run = "python -B vendor/gekko/vendor/raven/cli/build_paths.py --project . --migrate"
+
 [tasks."build:raven"]
+depends = ["builds:prepare"]
 run = [
-  "mkdir -p .raven",
   "odin build vendor/gekko/vendor/raven/cli -out:.raven/raven",
   ".raven/raven self-link .raven",
 ]

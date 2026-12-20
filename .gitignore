@@ -60,5 +60,6 @@ apps/desktop/src-tauri/binaries/
 formal/.lake/
 
 /.raven
+/_apalache-out
 /.riela/*
 !/.riela/workflows/
