@@ -6,6 +6,7 @@ import viewport "../viewport"
 Document :: struct { origins: [2][2]f64 }
 Editor :: struct {
  document: Document,
+ revision: u64,
  history: History,
  offset: [2]f64,
  ticks: int,

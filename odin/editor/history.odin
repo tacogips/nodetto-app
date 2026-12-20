@@ -53,6 +53,7 @@ finish :: proc(e: ^Editor, point: [2]f64) -> Result {
 		h.count = h.cursor
 	}
 	e.document = next
+ e.revision += 1
 	return {.Applied, true}
 }
 
@@ -66,6 +67,7 @@ travel :: proc(e: ^Editor, direction: hc.Direction) -> Result {
 	entry := entry_at(h, i)
 	e.document = entry.before if direction == .Undo else entry.after
 	h.cursor = next
+ e.revision += 1
 	return {.Applied, true}
 }
 

@@ -1,0 +1,1 @@
+{"spec":"tests/odin/model/Diagram.qnt","module":"Diagram","package":"typed","prefix":"diagram","action":{"vars":["input"]},"int_types":{"Fraction.n":"i64","Fraction.d":"i64"}}

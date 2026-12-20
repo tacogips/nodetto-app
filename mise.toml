@@ -189,3 +189,7 @@ run = [
 description = "Check bounded editor history, allocation failures and live resizing"
 depends = ["build:raven"]
 run = "python3 -B tests/odin/history_regression/check.py"
+
+[tasks."verify:diagram"]
+description = "Verify the native Odin diagram journey"
+run = "bash tests/odin/verify_diagram.sh"
