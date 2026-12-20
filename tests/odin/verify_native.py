@@ -219,7 +219,7 @@ def journey_landmarks(frame, text):
 
 def landmark_samples(text, frame, samples, blank=False, landmarks=None):
     pattern = (r'^smoke snapshot: nodetto-' + re.escape(frame) +
-               r'-\d+\.bgra width: (\d+) height: (\d+) stride: \d+ generation: \d+ revision: \d+ sequence: \d+ logical: (\S+) (\S+) drawable: (\d+) (\d+)$')
+               r'-\d+\.bgra width: (\d+) height: (\d+) stride: \d+ generation: \d+ revision: \d+ sequence: \d+ scale: \S+ logical: (\S+) (\S+) drawable: (\d+) (\d+)$')
     records = re.findall(pattern, text, re.MULTILINE)
     if len(records) != 1:
         return False
@@ -235,6 +235,52 @@ def landmark_samples(text, frame, samples, blank=False, landmarks=None):
         return False
 
 
+def edge_evidence(path, suppressed=False):
+    text = path.read_text(encoding='utf-8', errors='replace')
+    frames = ['edge-before', 'edge-selected'] if suppressed else ['edge-before', 'edge-selected', 'edge-cleared']
+    records = []
+    errors = []
+    for name in frames:
+        snapshots = re.findall(r'^smoke snapshot: nodetto-' + name + r'-(\d+)\.bgra .* generation: (\d+) revision: (\d+) sequence: (\d+) scale: \S+ logical: .+ drawable: .+$', text, re.MULTILINE)
+        samples = re.findall(r'^smoke sample: ' + name + r' x: (\d+) y: (\d+) expected: (\[[^\n]+?\]) actual: (\[[^\n]+?\]) tolerance: (\d+)$', text, re.MULTILINE)
+        if len(snapshots) != 1:
+            errors.append('missing edge snapshot ' + name)
+            continue
+        seq, generation, revision, sequence = map(int, snapshots[0])
+        records.append((generation, sequence, revision))
+        if seq != sequence or not generation or not sequence:
+            errors.append('invalid edge frame identity ' + name)
+        color = '[51, 179, 255, 255]' if name == 'edge-selected' else WHITE
+        landmarks = [(270, 130, color), (100, 120, BLUE), (380, 120, BLUE), (40, 40, CLEAR)]
+        if suppressed and name == 'edge-selected':
+            # Capture stops at the deliberately failing first comparison.
+            if len(samples) != 1 or not landmark_samples(text, name, samples, landmarks=landmarks[:1]) or samples[0][2] != color or not pixels_match(WHITE, samples[0][3], 3):
+                errors.append('suppressed edge highlight comparison')
+        elif (len(samples) != 4 or not landmark_samples(text, name, samples, landmarks=landmarks) or
+              any(t != '3' or not pixels_match(e, a, 3) for _, _, e, a, t in samples)):
+            errors.append('edge pixels ' + name)
+        if not (suppressed and name == 'edge-selected'):
+            if not re.search(checkpoint_pattern(name), text, re.MULTILINE) or not re.search(gpu_pattern(name), text, re.MULTILINE):
+                errors.append('settled edge frame ' + name)
+    if len(records) != len(frames) or any(a[0] >= b[0] or a[1] >= b[1] or a[2] != b[2] for a, b in zip(records, records[1:])):
+        errors.append('fresh edge frames with stable revision')
+    expected = [('Down', 270, 130), ('Up', 270, 130)]
+    if not suppressed:
+        expected += [('Down', 40, 40), ('Up', 40, 40)]
+    pointers = re.findall(r'^smoke decoded pointer: (Down|Drag|Up) (\S+) (\S+) bit_set\[Modifier; u8\]\{\}$', text, re.MULTILINE)
+    try:
+        if len(pointers) < len(expected) or any(k != w or float(x) != wx or float(y) != wy for (k,x,y),(w,wx,wy) in zip(pointers, expected)):
+            errors.append('edge pointer delivery')
+    except ValueError:
+        errors.append('edge pointer delivery')
+    if errors:
+        with path.open('a', encoding='utf-8') as output:
+            print('evidence failure:', errors, file=output)
+            print('verifier status: 1', file=output)
+        return False
+    return True
+
+
 def journey_evidence(path):
     text = path.read_text(encoding='utf-8', errors='replace')
     counts = [3, 3, 5, 6, 5, 5, 6, 6, 6, 5, 4, 4, 5, 5, 5, 5, 3, 2, 6, 6, 5, 5, 6, 5, 5, 5, 5]
@@ -243,7 +289,7 @@ def journey_evidence(path):
     for name, count in zip(JOURNEY_CHECKPOINTS, counts):
         escaped = re.escape(name)
         checkpoints = re.findall(r'^smoke checkpoint: ' + escaped + r' generation: (\d+) sequence: (\d+) BGRA samples: (\d+)$', text, re.MULTILINE)
-        snapshots = re.findall(r'^smoke snapshot: nodetto-' + escaped + r'-(\d+)\.bgra .* generation: (\d+) revision: \d+ sequence: (\d+) logical: .+ drawable: .+$', text, re.MULTILINE)
+        snapshots = re.findall(r'^smoke snapshot: nodetto-' + escaped + r'-(\d+)\.bgra .* generation: (\d+) revision: \d+ sequence: (\d+) scale: \S+ logical: .+ drawable: .+$', text, re.MULTILINE)
         samples = re.findall(r'^smoke sample: ' + escaped + r' x: (\d+) y: (\d+) expected: (\[[^\n]+?\]) actual: (\[[^\n]+?\]) tolerance: (\d+)$', text, re.MULTILINE)
         if len(checkpoints) != 1 or len(snapshots) != 1 or int(checkpoints[0][2]) != count or snapshots[0] != (checkpoints[0][1], checkpoints[0][0], checkpoints[0][1]):
             errors.append('matched frame ' + name)
@@ -253,7 +299,7 @@ def journey_evidence(path):
             errors.append('fixture landmarks ' + name)
         if len(samples) != count or len({(x, y) for x, y, _, _, _ in samples}) != count or any(t != '3' or not pixels_match(e, a, 3) for _, _, e, a, t in samples):
             errors.append('complete samples ' + name)
-    expected = [('Down',90,110),('Drag',130,140),('Up',90,110),('Down',90,110),('Drag',130,140),('Up',150,150),('Up',150,150),('Down',90,110),('Drag',130,140),('Up',150,150),('Down',100,120),('Up',100,120),('Down',370,110),('Drag',410,140),('Up',430,150),('Down',420,104.6),('Drag',468,152.6),('Up',468,152.6)]
+    expected = [('Down',270,130),('Up',270,130),('Down',40,40),('Up',40,40),('Down',90,110),('Drag',130,140),('Up',90,110),('Down',90,110),('Drag',130,140),('Up',150,150),('Up',150,150),('Down',90,110),('Drag',130,140),('Up',150,150),('Down',100,120),('Up',100,120),('Down',370,110),('Drag',410,140),('Up',430,150),('Down',420,104.6),('Drag',468,152.6),('Up',468,152.6)]
     if len(frames) != len(JOURNEY_CHECKPOINTS) or any(a >= c or b >= d for (a, b), (c, d) in zip(frames, frames[1:])):
         errors.append('increasing frame generations and sequences')
     wheel = re.findall(r'^smoke wheel: .* offset: \[([^,]+), ([^\]]+)\] anchor preserved: true$', text, re.MULTILINE)
@@ -288,7 +334,7 @@ def control_evidence(path, name):
     frames = []
     for frame, count in ([('initial', 3), ('preview', 5)] if name == 'blank-scene' else [('initial', 3)]):
         checkpoints = re.findall(r'^smoke checkpoint: ' + frame + r' generation: (\d+) sequence: (\d+) BGRA samples: (\d+)$', text, re.MULTILINE)
-        snapshots = re.findall(r'^smoke snapshot: nodetto-' + frame + r'-(\d+)\.bgra .* generation: (\d+) revision: \d+ sequence: (\d+) logical: .+ drawable: .+$', text, re.MULTILINE)
+        snapshots = re.findall(r'^smoke snapshot: nodetto-' + frame + r'-(\d+)\.bgra .* generation: (\d+) revision: \d+ sequence: (\d+) scale: \S+ logical: .+ drawable: .+$', text, re.MULTILINE)
         samples = re.findall(r'^smoke sample: ' + frame + r' x: (\d+) y: (\d+) expected: (\[[^\n]+?\]) actual: (\[[^\n]+?\]) tolerance: (\d+)$', text, re.MULTILINE)
         if len(checkpoints) != 1 or len(snapshots) != 1 or snapshots[0] != (checkpoints[0][1], checkpoints[0][0], checkpoints[0][1]) or int(checkpoints[0][2]) != count:
             errors.append('matched checkpoint and snapshot for ' + frame)
@@ -335,7 +381,7 @@ JOURNEY_PATTERNS = ([checkpoint_pattern(name) for name in JOURNEY_CHECKPOINTS] +
     r'^smoke history limit: 3$',
     r'^smoke fixture close: .+$',
     r'^smoke terminal GPU: settled: true submitted: (\d+) finished: \1 completed: \1 failed: 0 close count: 1$',
-    *[r'^smoke snapshot: nodetto-' + re.escape(name) + r'-[0-9]+\.bgra .* generation: [1-9][0-9]* revision: [0-9]+ sequence: [1-9][0-9]* logical: .+ drawable: .+$' for name in JOURNEY_CHECKPOINTS],
+    *[r'^smoke snapshot: nodetto-' + re.escape(name) + r'-[0-9]+\.bgra .* generation: [1-9][0-9]* revision: [0-9]+ sequence: [1-9][0-9]* scale: \S+ logical: .+ drawable: .+$' for name in JOURNEY_CHECKPOINTS],
     *[r'^smoke sample: ' + re.escape(name) + r' x: .* expected: .* actual: .* tolerance: .*' for name in JOURNEY_CHECKPOINTS],
     r'^initial focus: key: true .*view responder: true .*responder accepted: true editor focused: true focus callbacks: [1-9][0-9]* hook focused: true$',
     r'^workspace: baseline front PID: ([0-9]+) baseline: \1$',
@@ -363,7 +409,6 @@ def main():
         return 1
     probe = artifacts / 'nodetto-smoke'
     log = artifacts / 'verify.log'
-    probe.unlink(missing_ok=True)
     build_log = artifacts / 'build.log'
     if not run_probe(['mise', 'exec', '--', 'odin', 'build',
                       str(ROOT / 'odin/cmd/nodetto/smoke_probe'), '-out:' + str(probe)], build_log, 'build', cwd=ROOT):
@@ -376,12 +421,13 @@ def main():
     if not run_probe([str(probe)], log, 'native journey', env=probe_env, cwd=artifacts):
         print('FAIL: native smoke probe; log:', display(log), file=sys.stderr)
         return 1
-    if not journey_evidence(log):
+    if not edge_evidence(log) or not journey_evidence(log):
         return 1
 
     # These must be separate processes: a successful ordinary journey cannot
     # stand in for a control that proves the oracle detects a broken path.
     controls = [
+        ('suppress-edge-highlight', 14, [r'^control: edge-selected highlight pixel mismatch$', r'^smoke close: Requested requested: true accepted: true$', r'^smoke terminal GPU: settled: true submitted: (\d+) finished: \1 completed: \1 failed: 0 close count: 1$']),
         ('blank-scene', 10, CONTROL_PATTERNS['blank-scene']),
         ('disconnected-down', 11, CONTROL_PATTERNS['disconnected-down']),
         ('strip-8193', 12, [r'^Nodetto draw: invalid or over-capacity connector strips$',
@@ -397,6 +443,8 @@ def main():
         if not run_probe([str(probe)], control_log, name, expected_status=expected_status,
                          env=control_env, cwd=control_dir):
             print('FAIL: native control', name, '; log:', display(control_log), file=sys.stderr)
+            return 1
+        if name == 'suppress-edge-highlight' and not edge_evidence(control_log, suppressed=True):
             return 1
         if not (control_evidence(control_log, name) if name in CONTROL_PATTERNS else evidence(control_log, patterns)):
             return 1

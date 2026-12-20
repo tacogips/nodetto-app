@@ -102,6 +102,14 @@ def run_controls(replay, fixtures, out):
     target.write_text(json.dumps(trace), encoding='utf-8')
     invoke('seeded-port', target, counts[path], (i, 'port'))
 
+    # An edge selection oracle must be checked after the positive baselines.
+    path, original, i = _choose(traces, lambda s, i: _integer(s[i]['selection']) == 3, 'edge selection')
+    trace = copy.deepcopy(original)
+    trace['states'][i]['selection'] = {'#bigint': '0'}
+    target = out / 'wrong-edge-selection.itf.json'
+    target.write_text(json.dumps(trace), encoding='utf-8')
+    invoke('wrong-edge-selection', target, counts[path], (i, 'selection'))
+
     cases = []
     path, original = traces[0]
     trace = copy.deepcopy(original)

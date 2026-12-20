@@ -5,7 +5,7 @@ module Diagram {
   type Document = { a: Point, b: Point }
   type Pair = { before: Document, after: Document }
   type Camera = { ticks: int, x: Fraction, y: Fraction }
-  type Input = { kind: str, x: int, y: int, valid: bool, zoom: int, limit: int, deny: bool }
+  type Input = { kind: str, x: int, y: int, valid: bool, zoom: int, limit: int, deny: bool, edge: bool }
   type Gesture = { active: bool, node: int, down: Point, logicalDown: LogicalPoint, origin: Point }
   var input: Input
   var doc: Document
@@ -50,7 +50,7 @@ module Diagram {
   pure def outB(d: Document): Point = { x: d.b.x, y: add(d.b.y, frac(30, 1)) }
 
   action initLimit(bound: int): bool = all {
-    input' = { kind: "init", x: 0, y: 0, valid: true, zoom: 100, limit: bound, deny: false },
+    input' = { kind: "init", x: 0, y: 0, valid: true, zoom: 100, limit: bound, deny: false, edge: false },
     doc' = initialDoc, visible' = initialDoc, pairs' = List(), cursor' = 0, capacity' = 0, limit' = bound,
     focus' = true, selection' = 0, gesture' = idle,
     camera' = { ticks: 100, x: zero, y: zero }, port' = outA(initialDoc), portB' = outB(initialDoc),
@@ -61,7 +61,7 @@ module Diagram {
 
   action init = initLimit(1000)
 
-  action applyEvent(k: str, x: int, y: int, valid: bool, z: int, bound: int, deny: bool): bool = {
+  action applyEventEdge(k: str, x: int, y: int, valid: bool, z: int, bound: int, deny: bool, edge: bool): bool = {
     val p = { x: x, y: y }
     val worldX = inverse(camera.ticks, camera.x, x)
     val worldY = inverse(camera.ticks, camera.y, y)
@@ -91,9 +91,9 @@ module Diagram {
     val ax = inverse(camera.ticks, camera.x, x)
     val ay = inverse(camera.ticks, camera.y, y)
     val zooming = k == "zoom" and focus and valid and z >= 0 and z <= 400000 and not(gesture.active)
-    val sel = if (down) node else selection
+    val sel = if (down) (if (node != 0) node else if (valid and edge) 3 else 0) else selection
     all {
-      input' = { kind: k, x: x, y: y, valid: valid, zoom: z, limit: bound, deny: deny },
+      input' = { kind: k, x: x, y: y, valid: valid, zoom: z, limit: bound, deny: deny, edge: edge },
       previous' = doc, previousPairs' = pairs, previousCursor' = cursor, previousCapacity' = capacity,
       doc' = newDoc, visible' = newVisible, pairs' = newPairs, cursor' = newCursor, limit' = newLimit,
       capacity' = if (reserve and not(deny)) (if (2 * capacity > limit) limit else if (capacity == 0) 1 else 2 * capacity) else capacity,
@@ -106,6 +106,9 @@ module Diagram {
       redraw' = (moving or commit or undo or redo or zooming or (down and sel != selection) or ((k == "blur" or (focus and (k == "undo" or k == "redo"))) and not(docEq(visible, doc))) or (finish and not(docEq(visible, newDoc))))
     }
   }
+  action applyEvent(k: str, x: int, y: int, valid: bool, z: int, bound: int, deny: bool): bool =
+    applyEventEdge(k, x, y, valid, z, bound, deny, false)
+
   pure def away(f: Fraction, edge: Fraction): bool = {
     val delta = (f.n * edge.d - edge.n * f.d) * 1000000
     delta > f.d * edge.d or delta < -f.d * edge.d
@@ -132,6 +135,8 @@ module Diagram {
     (cursor == 0 or docEq(pairs.nth(cursor - 1).after, doc)) and
     (cursor == pairs.length() or docEq(pairs.nth(cursor).before, doc)) and
     (status != "out_of_memory" or (docEq(doc, previous) and pairs == previousPairs and cursor == previousCursor and capacity == previousCapacity)) and
+    (selection != 3 or not(gesture.active)) and
+    (input.kind != "down" or status == "grabbed" or (docEq(doc, previous) and pairs == previousPairs and cursor == previousCursor and capacity == previousCapacity)) and
     camera.ticks >= 10 and camera.ticks <= 800 and
     (input.kind != "zoom" or not(focus) or not(input.valid) or input.zoom < 0 or input.zoom > 400000 or gesture.active or
       (inverse(camera.ticks, camera.x, input.x).n * anchorX.d == anchorX.n * inverse(camera.ticks, camera.x, input.x).d and
@@ -385,5 +390,24 @@ module Diagram {
     .expect(safe and selection == 0 and not(gesture.active))
     .then(applyEvent("up", 500, 500, true, 100, 1000, false))
     .expect(safe and selection == 0 and cursor == 1)
+
+  run edgeSelectionContractTest = init
+    .then(applyEventEdge("down", 270, 130, true, 100, 1000, false, true))
+    .expect(safe and selection == 3 and not(gesture.active) and redraw and docEq(doc, initialDoc) and pairs.length() == 0)
+    .then(applyEvent("move", 300, 150, true, 100, 1000, false))
+    .then(applyEvent("up", 300, 150, true, 100, 1000, false))
+    .expect(safe and selection == 3 and docEq(doc, initialDoc) and cursor == 0)
+    .then(applyEventEdge("down", 370, 110, true, 100, 1000, false, true))
+    .expect(safe and selection == 2 and gesture.active)
+    .then(applyEvent("move", 410, 150, true, 100, 1000, false))
+    .then(applyEvent("blur", 0, 0, true, 100, 1000, false))
+    .then(applyEvent("focus", 0, 0, true, 100, 1000, false))
+    .then(applyEvent("up", 410, 150, true, 100, 1000, false))
+    .expect(safe and selection == 2 and not(gesture.active) and docEq(doc, initialDoc) and cursor == 0)
+    .then(applyEventEdge("down", 270, 130, true, 100, 1000, false, true))
+    .then(applyEvent("down", 500, 500, true, 100, 1000, false))
+    .expect(safe and selection == 0 and redraw and not(gesture.active) and pairs.length() == 0)
+    .then(applyEventEdge("down", 270, 130, false, 100, 1000, false, true))
+    .expect(safe and selection == 0 and not(gesture.active))
 
 }

@@ -127,6 +127,9 @@ def main():
                     directed, random = corpus.generate(run / 'corpus')
                     fixtures = directed + random
                     if (len(directed) != len(corpus.CHECKPOINTS) or len(random) < 100
+                            or 'edgeSelectionContractTest' not in corpus.CHECKPOINTS
+                            or not any(path.name.startswith('directed_edgeSelectionContractTest_')
+                                       for path, _ in directed)
                             or 'arbitraryZoomDragTest' not in corpus.CHECKPOINTS
                             or 'wideCameraHalfTest' not in corpus.CHECKPOINTS
                             or not any(path.name.startswith('directed_arbitraryZoomDragTest_')

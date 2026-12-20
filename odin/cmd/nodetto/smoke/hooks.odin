@@ -29,7 +29,7 @@ observe_pointer :: proc(w: ^window.Window, user: rawptr, event: window.Pointer) 
  d := driver_for(user)
  d.hooks.pointers += 1
  d.hooks.pointer = event
- if d.control == "disconnected-down" && event.kind == .Down && !d.down_disconnected {
+ if d.control == "disconnected-down" && d.phase >= 0 && event.kind == .Down && !d.down_disconnected {
   d.down_disconnected = true
   return
  }

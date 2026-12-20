@@ -63,7 +63,7 @@ after_draw :: proc(a: ^host.App, scene: paint.Scene, frame: window.Frame) {
  defer paint.release(&pixels)
  path := fmt.tprintf("nodetto-%s-%d.bgra", o.name, o.sequence)
  if os.write_entire_file(path, pixels.data) != nil {return}
- fmt.println("smoke snapshot:", path, "width:", pixels.width, "height:", pixels.height, "stride:", pixels.stride, "generation:", o.generation, "revision:", o.revision, "sequence:", o.sequence, "logical:", o.metrics.width, o.metrics.height, "drawable:", o.metrics.pixel_w, o.metrics.pixel_h)
+ fmt.println("smoke snapshot:", path, "width:", pixels.width, "height:", pixels.height, "stride:", pixels.stride, "generation:", o.generation, "revision:", o.revision, "sequence:", o.sequence, "scale:", o.metrics.scale, "logical:", o.metrics.width, o.metrics.height, "drawable:", o.metrics.pixel_w, o.metrics.pixel_h)
  if scene.generation == 0 || frame.sequence == 0 || pixels.format != .BGRA8_Unorm || pixels.width != frame.metrics.pixel_w || pixels.height != frame.metrics.pixel_h || pixels.width <= 0 || pixels.height <= 0 || pixels.stride < pixels.width * 4 || len(pixels.data) < pixels.stride * pixels.height {return}
  for sample in o.samples {
   if sample.x < 0 || sample.y < 0 || sample.x >= pixels.width || sample.y >= pixels.height {return}

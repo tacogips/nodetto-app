@@ -9,7 +9,7 @@ Replay_Logical_Point :: struct {x, y: i64}
 Replay_Document :: struct {a, b: Replay_Point}
 Replay_Pair :: struct {before, after: Replay_Document}
 Replay_Fraction :: struct {value: f64}
-Replay_Input :: struct {kind: string, x, y: i64, valid: bool, zoom, limit: i64, deny: bool}
+Replay_Input :: struct {kind: string, x, y: i64, valid: bool, zoom, limit: i64, deny, edge: bool}
 Replay_Gesture :: struct {active: bool, node: i64, down, origin: Replay_Point, logical_down: Replay_Logical_Point}
 Replay_Camera :: struct {ticks: i64, x, y: Replay_Fraction}
 Replay_Pairs :: struct {items: [1000]Replay_Pair, count: int}
@@ -98,7 +98,7 @@ decode_row :: proc(r: q.Record, out: ^Replay_Row) -> bool {
  if q.require_exact_fields(gesture, {"active", "node", "down", "logicalDown", "origin"}) != nil {return false}
  return row_string(input, "kind", &out.input.kind) && row_int(input, "x", &out.input.x) &&
   row_int(input, "y", &out.input.y) && row_bool(input, "valid", &out.input.valid) &&
-  row_int(input, "zoom", &out.input.zoom) && row_int(input, "limit", &out.input.limit) && row_bool(input, "deny", &out.input.deny) &&
+  row_int(input, "zoom", &out.input.zoom) && row_int(input, "limit", &out.input.limit) && row_bool(input, "deny", &out.input.deny) && row_bool(input, "edge", &out.input.edge) &&
   row_document(r, "doc", &out.doc) && row_document(r, "visible", &out.visible) && row_document(r, "previous", &out.previous) &&
   row_pairs(r, "pairs", &out.pairs) && row_pairs(r, "previousPairs", &out.previous_pairs) &&
   row_int(r, "cursor", &out.cursor) && row_int(r, "capacity", &out.capacity) && row_int(r, "limit", &out.limit) &&

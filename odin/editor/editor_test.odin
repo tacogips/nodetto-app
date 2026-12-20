@@ -107,3 +107,49 @@ directed_live_drag_undo_blur_redo :: proc(t: ^testing.T) {
  testing.expect(t, e.document.origins[0] == [2]f64{140, 140})
  testing.expect(t, e.document.origins[1] == [2]f64{360, 100})
 }
+
+@(test)
+edge_hit_never_starts_drag :: proc(t: ^testing.T) {
+ e := init(history_limit = 10)
+ defer destroy(&e)
+ before := e.document
+ testing.expect(t, !begin(&e, {270, 130}, true))
+ testing.expect(t, e.selected == EDGE_SELECTION && !e.dragging)
+ testing.expect(t, !move(&e, {300, 150}))
+ testing.expect(t, !release(&e, {300, 150}))
+ testing.expect(t, e.document == before && e.revision == 0 && e.history.count == 0)
+ testing.expect(t, begin(&e, {90, 110}, true))
+ testing.expect(t, e.selected == 0 && e.dragging)
+}
+
+@(test)
+edge_selection_clears_and_respects_focus :: proc(t: ^testing.T) {
+ e := init(history_limit = 10)
+ defer destroy(&e)
+ before := e.document
+ testing.expect(t, !begin(&e, {270, 130}, true))
+ testing.expect(t, e.selected == EDGE_SELECTION)
+ blur(&e)
+ testing.expect(t, !begin(&e, {0, 0}) && e.selected == EDGE_SELECTION)
+ focus(&e)
+ testing.expect(t, !begin(&e, {0, 0}) && e.selected == -1)
+ testing.expect(t, e.document == before && e.revision == 0 && e.history.count == 0 && !e.dragging)
+}
+
+@(test)
+edge_selection_preserves_redo :: proc(t: ^testing.T) {
+ e := init(history_limit = 10)
+ defer destroy(&e)
+ testing.expect(t, begin(&e, {90, 110}))
+ testing.expect(t, release(&e, {110, 130}))
+ testing.expect(t, undo(&e))
+ before := e.document
+ revision := e.revision
+ cursor, count := e.history.cursor, e.history.count
+ testing.expect(t, !begin(&e, {270, 130}, true))
+ testing.expect(t, e.selected == EDGE_SELECTION && !e.dragging)
+ testing.expect(t, e.document == before && e.revision == revision)
+ testing.expect(t, e.history.cursor == cursor && e.history.count == count)
+ testing.expect(t, redo(&e))
+ testing.expect(t, e.document.origins[0] == [2]f64{100, 120})
+}

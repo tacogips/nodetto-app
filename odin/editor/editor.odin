@@ -2,6 +2,9 @@
 package editor
 
 import viewport "../viewport"
+import dg "../../vendor/emaki/odin/diagram"
+
+EDGE_SELECTION :: -2
 
 Document :: struct { origins: [2][2]f64 }
 Editor :: struct {
@@ -10,7 +13,7 @@ Editor :: struct {
  history: History,
  offset: [2]f64,
  ticks: int,
- selected: int, // -1 means no selection
+ selected: int, // -1 is none; EDGE_SELECTION is the connector
  focused: bool,
  dragging: bool,
  press, original, preview: [2]f64,
@@ -60,7 +63,7 @@ zoom :: proc(e: ^Editor, cursor: [2]f64, request: int) -> bool {
 }
 
 // History stores complete small documents so a gesture is one atomic change.
-begin :: proc(e: ^Editor, point: [2]f64) -> bool {
+begin :: proc(e: ^Editor, point: [2]f64, edge_hit := false) -> bool {
  if !e.focused || e.dragging || e.ticks <= 0 {return false}
  world := point / (f64(e.ticks) / 100) - e.offset
  e.selected = -1
@@ -68,7 +71,10 @@ begin :: proc(e: ^Editor, point: [2]f64) -> bool {
   origin := e.document.origins[id]
   if viewport.hit_box(origin, {100,60}, world) {e.selected = id}
  }
- if e.selected < 0 {return false}
+ if e.selected < 0 {
+  if edge_hit && dg.is_finite(point.x) && dg.is_finite(point.y) {e.selected = EDGE_SELECTION}
+  return false
+ }
  e.press, e.original, e.preview = point, e.document.origins[e.selected], e.document.origins[e.selected]
  e.dragging = true
  return true

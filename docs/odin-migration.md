@@ -94,3 +94,20 @@ model against the editor in debug and optimized builds. The replay checks
 both halves of every entry, allocation attempts, cursor, capacity, visible
 position, connector port and zoom anchor. Blur includes immediate refocus in
 this model. Native event dispatch and window rendering require separate tests.
+
+Connector picking uses a four-point-wide projected strip and a six-logical-point
+path tolerance. A hit also requires a nearby drawable pixel center in the strip
+that is not covered by either node, using current drawable metrics. The adapter
+geometry tests exercise the initial midpoint, tolerance boundary, missing metrics,
+and covered and partially exposed examples.
+
+The connector selection checks passed in `verify:diagram`. The gate audits the
+Lean proofs, replays the Quint model against the editor and checks that a
+changed expectation fails. A nonactivating native fixture captured the line
+in gray before selection, amber after selection and gray after clearing it.
+Suppressing the highlight caused the expected pixel mismatch. The native run
+completed 31 GPU submissions and closed the window once. Both build modes of
+`verify:history` matched 103 histories and rejected the lost-entry control.
+
+Rotation, other shape kinds, grouping, edge deletion and arbitrary documents
+remain open.

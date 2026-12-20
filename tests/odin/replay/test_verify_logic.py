@@ -21,10 +21,11 @@ class GateSetupTests(unittest.TestCase):
                 home = root / '.raven'
                 home.mkdir()
                 calls = []
-                fixtures = [(Path('directed_arbitraryZoomDragTest_0'), 1),
+                fixtures = [(Path('directed_edgeSelectionContractTest_0'), 1),
+                            (Path('directed_arbitraryZoomDragTest_0'), 1),
                             (Path('directed_wideCameraHalfTest_0'), 1)]
                 random = [(Path(f'random-{i}'), 1) for i in range(100)]
-                corpus = mock.Mock(CHECKPOINTS=['arbitraryZoomDragTest', 'wideCameraHalfTest'])
+                corpus = mock.Mock(CHECKPOINTS=['edgeSelectionContractTest', 'arbitraryZoomDragTest', 'wideCameraHalfTest'])
                 corpus.generate.return_value = (fixtures, random)
                 controls = mock.Mock()
                 controls.run_controls.side_effect = lambda binary, *_: calls.append(['control', str(binary)])
@@ -59,8 +60,9 @@ class GateSetupTests(unittest.TestCase):
             root = Path(tmp)
             home = root / '.raven'
             home.mkdir()
-            corpus = mock.Mock(CHECKPOINTS=['arbitraryZoomDragTest', 'wideCameraHalfTest'])
-            corpus.generate.return_value = ([(Path('directed_arbitraryZoomDragTest_0'), 1),
+            corpus = mock.Mock(CHECKPOINTS=['edgeSelectionContractTest', 'arbitraryZoomDragTest', 'wideCameraHalfTest'])
+            corpus.generate.return_value = ([(Path('directed_edgeSelectionContractTest_0'), 1),
+                                              (Path('directed_arbitraryZoomDragTest_0'), 1),
                                               (Path('directed_wideCameraHalfTest_0'), 1)],
                                              [(Path(str(i)), 1) for i in range(100)])
             controls = mock.Mock()

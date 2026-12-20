@@ -45,8 +45,24 @@ drag_step :: proc(d: ^Driver) -> bool {
  clear := [4]u8{20, 20, 20, 255}
  white := [4]u8{230, 230, 230, 255}
  if d.phase >= 0 && !check_state(d) {return false}
+ if d.phase >= -3 && d.phase <= -1 {
+  if o.origins != ([2][2]f64{{80, 100}, {360, 100}}) || o.revision != 0 || e.revision != 0 || e.history.count != 0 || e.history.cursor != 0 || o.dragging {return false}
+ }
  switch d.phase {
+ case -4:
+  if d.control == "blank-scene" || d.control == "disconnected-down" {d.phase = 0; if !drag_arm(d, "initial", []Sample{{100, 120, blue, 3}, {380, 120, blue, 3}, {290, 130, white, 3}}) {return false}; window.request_display(d.window); return true}
+  if !drag_arm(d, "edge-before", []Sample{{270, 130, white, 3}, {100, 120, blue, 3}, {380, 120, blue, 3}, {40, 40, clear, 3}}) {return false}
+  window.request_display(d.window)
+ case -3:
+  if o.selected != -1 || o.dragging {return false}
+  if !drag_arm(d, "edge-selected", []Sample{{270, 130, {51, 179, 255, 255}, 3}, {100, 120, blue, 3}, {380, 120, blue, 3}, {40, 40, clear, 3}}) || !drag_event(d, .Down, 270, 130) || !drag_event(d, .Up, 270, 130) {return false}
+  window.request_display(d.window)
+ case -2:
+  if o.selected != editor.EDGE_SELECTION || o.dragging || e.history.count != 0 {return false}
+  if !drag_arm(d, "edge-cleared", []Sample{{270, 130, white, 3}, {100, 120, blue, 3}, {380, 120, blue, 3}, {40, 40, clear, 3}}) || !drag_event(d, .Down, 40, 40) || !drag_event(d, .Up, 40, 40) {return false}
+  window.request_display(d.window)
  case -1:
+  if o.selected != -1 || o.dragging || e.history.count != 0 {return false}
   if !drag_arm(d, "initial", []Sample{{100, 120, blue, 3}, {380, 120, blue, 3}, {290, 130, white, 3}}) {return false}
   window.request_display(d.window)
  case 0:

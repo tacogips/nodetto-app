@@ -8,6 +8,7 @@ Event :: struct {
  kind: Event_Kind,
  point: [2]f64,
  zoom_ticks: int,
+ edge_hit: bool,
 }
 
 // Returns whether a repaint is needed. The caller retains ownership of e.
@@ -16,7 +17,7 @@ route :: proc(e: ^editor.Editor, event: Event) -> bool {
  switch event.kind {
  case .Pointer_Down:
   previous := e.selected
-  editor.begin(e, event.point)
+  editor.begin(e, event.point, event.edge_hit)
   return previous != e.selected
  case .Pointer_Move:
   return editor.move(e, event.point)

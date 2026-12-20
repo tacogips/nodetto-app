@@ -34,7 +34,7 @@ wheel_rebases_and_preserves_redo :: proc(t: ^testing.T) {
  defer editor.destroy(&e)
  testing.expect(t, editor.begin(&e, {90, 110}))
  testing.expect(t, editor.release(&e, {130, 140}))
- testing.expect(t, route(&e, {.Undo, {}, 0}))
+ testing.expect(t, route(&e, {.Undo, {}, 0, false}))
  original := e.document
  revision := e.revision
  cursor := e.history.cursor
@@ -47,6 +47,6 @@ wheel_rebases_and_preserves_redo :: proc(t: ^testing.T) {
  for _ in 0..<3 {wheel_apply(&state, &e, {90, 110}, 1, true)}
  testing.expect(t, e.ticks == 101)
  testing.expect(t, e.document == original && e.revision == revision && e.history.cursor == cursor)
- testing.expect(t, route(&e, {.Redo, {}, 0}))
+ testing.expect(t, route(&e, {.Redo, {}, 0, false}))
  testing.expect(t, e.document != original)
 }

@@ -74,7 +74,7 @@ class WatchdogTest(unittest.TestCase):
             self.assertIsNotNone(re.search(pattern, line))
             self.assertIsNone(re.search(pattern, line.replace('callback delta: 1', 'callback delta: 0')))
         snapshot = next(p for p in patterns if p.startswith('^smoke snapshot: nodetto-initial-'))
-        line = 'smoke snapshot: nodetto-initial-1.bgra width: 640 height: 400 stride: 2560 generation: 1 revision: 0 sequence: 1 logical: 640 400 drawable: 640 400'
+        line = 'smoke snapshot: nodetto-initial-1.bgra width: 640 height: 400 stride: 2560 generation: 1 revision: 0 sequence: 1 scale: 1 logical: 640 400 drawable: 640 400'
         self.assertIsNotNone(re.search(snapshot, line))
         self.assertIsNone(re.search(snapshot, line.replace(' revision: 0', '')))
         for shift, option, consumed in (('false', 'false', 'true'), ('true', 'false', 'true'), ('false', 'true', 'false')):
@@ -166,9 +166,11 @@ class WatchdogTest(unittest.TestCase):
                  mock.patch.object(verifier, 'evidence', return_value=True), \
                  mock.patch.object(verifier, 'control_evidence', return_value=True), \
                  mock.patch.object(verifier, 'journey_evidence', return_value=True), \
+                 mock.patch.object(verifier, 'edge_evidence', return_value=True), \
                  contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(verifier.main(), 0)
             self.assertEqual(calls, [('build', 0, None), ('native journey', 0, None),
+                                     ('suppress-edge-highlight', 14, 'suppress-edge-highlight'),
                                      ('blank-scene', 10, 'blank-scene'),
                                      ('disconnected-down', 11, 'disconnected-down'),
                                  ('strip-8193', 12, 'strip-8193'),
@@ -187,6 +189,7 @@ class WatchdogTest(unittest.TestCase):
              mock.patch.object(verifier, 'evidence', return_value=True), \
                  mock.patch.object(verifier, 'control_evidence', return_value=True), \
                  mock.patch.object(verifier, 'journey_evidence', return_value=True), \
+                 mock.patch.object(verifier, 'edge_evidence', return_value=True), \
              contextlib.redirect_stdout(output):
             self.assertEqual(verifier.main(), 0)
         self.assertIn('.raven/native-smoke/run-example', output.getvalue())
@@ -241,6 +244,7 @@ class WatchdogTest(unittest.TestCase):
                  mock.patch.object(verifier, 'evidence', side_effect=evidence), \
                  mock.patch.object(verifier, 'control_evidence', return_value=True), \
                  mock.patch.object(verifier, 'journey_evidence', return_value=True), \
+                 mock.patch.object(verifier, 'edge_evidence', return_value=True), \
                  contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(verifier.main(), 0)
             for control, number, reason in (('strip-8193', 1, 'None'),
@@ -408,9 +412,9 @@ class WatchdogTest(unittest.TestCase):
         wheel_line = 'smoke wheel: dx: 0 offset: [-20, -22.8333333333333] anchor preserved: true\n'
         for sequence, (name, count) in enumerate(zip(verifier.JOURNEY_CHECKPOINTS, counts), 1):
             frames.append(f'smoke checkpoint: {name} generation: {sequence} sequence: {sequence} BGRA samples: {count}\n'
-                          f'smoke snapshot: nodetto-{name}-{sequence}.bgra width: 800 height: 600 stride: 3200 generation: {sequence} revision: 1 sequence: {sequence} logical: 800 600 drawable: 800 600\n' +
+                          f'smoke snapshot: nodetto-{name}-{sequence}.bgra width: 800 height: 600 stride: 3200 generation: {sequence} revision: 1 sequence: {sequence} scale: 1 logical: 800 600 drawable: 800 600\n' +
                           ''.join(f'smoke sample: {name} x: {int(x)} y: {int(y)} expected: {color} actual: {color} tolerance: 3\n' for x, y, color in verifier.journey_landmarks(name, wheel_line)))
-        points = [('Down',90,110),('Drag',130,140),('Up',90,110),('Down',90,110),('Drag',130,140),('Up',150,150),('Up',150,150),('Down',90,110),('Drag',130,140),('Up',150,150),('Down',100,120),('Up',100,120),('Down',370,110),('Drag',410,140),('Up',430,150),('Down',420,104.6),('Drag',468,152.6),('Up',468,152.6)]
+        points = [('Down',270,130),('Up',270,130),('Down',40,40),('Up',40,40),('Down',90,110),('Drag',130,140),('Up',90,110),('Down',90,110),('Drag',130,140),('Up',150,150),('Up',150,150),('Down',90,110),('Drag',130,140),('Up',150,150),('Down',100,120),('Up',100,120),('Down',370,110),('Drag',410,140),('Up',430,150),('Down',420,104.6),('Drag',468,152.6),('Up',468,152.6)]
         pointers = [f'smoke decoded pointer: {kind} {x} {y} bit_set[Modifier; u8]{{}}\n' for kind, x, y in points]
         valid = ''.join(frames + pointers) + 'smoke wheel: dx: 0 offset: [-20, -22.8333333333333] anchor preserved: true\n'
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(verifier, 'evidence', return_value=True):
@@ -437,7 +441,7 @@ class WatchdogTest(unittest.TestCase):
         def frame(name, generation, sequence, count):
             return (f'smoke GPU: {name} submitted: {sequence} finished: {sequence} completed: {sequence} failed: 0\n'
                     f'smoke checkpoint: {name} generation: {generation} sequence: {sequence} BGRA samples: {count}\n'
-                    f'smoke snapshot: nodetto-{name}-{sequence}.bgra width: 800 height: 600 stride: 3200 generation: {generation} revision: 1 sequence: {sequence} logical: 800 600 drawable: 800 600\n' +
+                    f'smoke snapshot: nodetto-{name}-{sequence}.bgra width: 800 height: 600 stride: 3200 generation: {generation} revision: 1 sequence: {sequence} scale: 1 logical: 800 600 drawable: 800 600\n' +
                     ''.join(f'smoke sample: {name} x: {x} y: {y} expected: [20, 20, 20, 255] actual: [20, 20, 20, 255] tolerance: 3\n' for x, y, _ in verifier.LANDMARKS[name]))
         initial = frame('initial', 2, 1, 3)
         preview = frame('preview', 4, 3, 5)

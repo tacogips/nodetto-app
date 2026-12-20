@@ -71,10 +71,12 @@ tick :: proc(user: rawptr, rep: fixture.Report) {
   d.focus_requested = true
   d.responder_ok = window.request_focus(d.window)
  }
- if d.phase == 0 && (!d.responder_ok || !d.hooks.focused || d.hooks.focuses == 0 || !d.app.editor.focused || !bool(d.window.native_state.window->isKeyWindow()) || (^NS.Object)(d.window.native_state.window->firstResponder()) != (^NS.Object)(d.window.native_state.view)) {
+ if d.phase <= 0 && (!d.responder_ok || !d.hooks.focused || d.hooks.focuses == 0 || !d.app.editor.focused || !bool(d.window.native_state.window->isKeyWindow()) || (^NS.Object)(d.window.native_state.window->firstResponder()) != (^NS.Object)(d.window.native_state.view)) {
   return
  }
- if d.phase == 0 && !d.focus_reported {
+ if d.phase <= 0 && !d.focus_reported {
+  // Frame metrics are populated by after_draw, which can run after focus.
+  if !d.observation.captured {return}
   report_focus(d)
   workspace_sample(d, "readiness")
   w := d.window.native_state.window
@@ -86,6 +88,13 @@ tick :: proc(user: rawptr, rep: fixture.Report) {
    return
   }
   d.focus_reported = true
+ }
+ if d.control == "suppress-edge-highlight" && d.observation.name == "edge-selected" && d.observation.captured && d.observation.disposition_seen && d.observation.committed && !d.observation.pixels_ok {
+  fmt.eprintln("control: edge-selected highlight pixel mismatch")
+  d.control_passed = true
+  d.close_requested = true
+  window.request_close(d.window)
+  return
  }
  if finish(&d.observation, d.window) {
   if time.since(d.phase_started) >= 5 * time.Second {
@@ -124,6 +133,7 @@ report_focus :: proc(d: ^Driver) {
 configure :: proc(a: ^host.App, hooks: ^window.Hooks) {
  a.host.on_init = start
  a.host.on_close = stop
+ if ((^Driver)(a.observer_data)).control == "suppress-edge-highlight" {a.suppress_edge_highlight = true}
  if ((^Driver)(a.observer_data)).control == "blank-scene" {a.suppress_decorations = true}
  install_hooks((^Driver)(a.observer_data), hooks)
 }
@@ -143,7 +153,7 @@ run :: proc() -> int {
   if ok && !workspace.workspace_failed {return status}
   return 1
  }
- d := Driver{phase = -1, control = control}
+ d := Driver{phase = -4, control = control}
  if !init(&d.observation) {fmt.eprintln("phase: startup: capture initialization failed"); return 1}
  defer destroy(&d.observation)
  samples := [1]Sample{{0, 0, {20, 20, 20, 255}, 2}}
@@ -159,6 +169,7 @@ run :: proc() -> int {
  gpu := a.window_result.gpu
  fmt.println("smoke terminal GPU: settled:", gpu.settled, "submitted:", gpu.submitted, "finished:", gpu.finished, "completed:", gpu.completed, "failed:", gpu.failed, "close count:", d.close_count)
  if d.phase_failed || d.workspace_failed || d.close_count != 1 || !gpu.settled || gpu.submitted != gpu.finished || gpu.finished != gpu.completed || gpu.failed != 0 {return 1}
+ if d.control == "suppress-edge-highlight" && result == 0 && d.closed && d.control_passed {return 14}
  if d.control != "" {
   if result != 0 || !d.closed || !d.control_passed {return 1}
   if d.control == "blank-scene" {return 10}

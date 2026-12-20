@@ -8,7 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[3]
 MODEL = ROOT / 'tests/odin/model/Diagram.qnt'
 CHECKPOINTS = {
-    'arbitraryZoomDragTest', 'fractionalDragTest', 'nonDyadicReturnTest', 'zoomGrabRegressionTest', 'transformedGestureTest', 'transformedMissTest', 'invalidDownClearsSelectionTest', 'halfOpenOverlapTest', 'movementTest', 'emptyTravelCancelsTest', 'cancellationRedoTest', 'allocationRetryTest',
+    'edgeSelectionContractTest', 'arbitraryZoomDragTest', 'fractionalDragTest', 'nonDyadicReturnTest', 'zoomGrabRegressionTest', 'transformedGestureTest', 'transformedMissTest', 'invalidDownClearsSelectionTest', 'halfOpenOverlapTest', 'movementTest', 'emptyTravelCancelsTest', 'cancellationRedoTest', 'allocationRetryTest',
     'zeroLimitTest', 'fourthCommitEvictionExhaustionTest',
     'invalidLimitHistoryTest', 'resizeHistoryTest', 'resizeMixedHistoryTest', 'zoomClampTest', 'wideCameraHalfTest', 'invalidReleaseTest',
     'initThreeRetainedStorageTest', 'branchBInvalidationTest', 'invalidReleaseRedoTest',

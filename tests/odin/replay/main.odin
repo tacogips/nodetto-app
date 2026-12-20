@@ -7,6 +7,7 @@ import "core:fmt"
 import "core:os"
 import "core:strconv"
 import ed "../../../odin/editor"
+import adapter "../../../odin/gekko_adapter"
 import q "../../../vendor/gekko/vendor/raven/quint-odin"
 
 Gate :: struct {inner: runtime.Allocator, denied: bool, calls: int}
@@ -51,10 +52,10 @@ apply :: proc(s: ^State, input: Replay_Input, index: int) -> bool {
  invalid := [2]f64{math.QNAN_F64, math.QNAN_F64}
  switch input.kind {
  case "down":
-  old_selection := e.selected
-  s.grabbed = ed.begin(e, point if input.valid else invalid)
+  was_dragging := e.dragging
+  s.redraw = adapter.route(e, {kind = .Pointer_Down, point = point if input.valid else invalid, edge_hit = input.edge})
+  s.grabbed = !was_dragging && e.dragging
   if s.grabbed {s.status = "grabbed"}
-  s.redraw = old_selection != e.selected
  case "move":
   s.redraw = ed.move(e, point if input.valid else invalid)
  case "up":
@@ -130,7 +131,8 @@ compare :: proc(s: ^State, r: ^Replay_Row) -> string {
  if math.is_nan(e.offset.x) || math.is_inf(e.offset.x, 0) || math.abs(e.offset.x - r.camera.x.value) > 1e-8 {return "camera.x"}
  if math.is_nan(e.offset.y) || math.is_inf(e.offset.y, 0) || math.abs(e.offset.y - r.camera.y.value) > 1e-8 {return "camera.y"}
  if e.focused != r.focus {return "focus"}
- if e.selected + 1 != int(r.selection) {return "selection"}
+ selection := 3 if e.selected == ed.EDGE_SELECTION else e.selected + 1
+ if selection != int(r.selection) {return "selection"}
  if e.dragging != r.gesture.active {return "gesture.active"}
  if e.dragging {
   if e.selected + 1 != int(r.gesture.node) {return "gesture.node"}

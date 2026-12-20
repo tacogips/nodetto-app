@@ -19,6 +19,7 @@ App :: struct {
  configure_hooks: proc(^App, ^window.Hooks),
  history_limit_override: ^int,
  suppress_decorations: bool,
+ suppress_edge_highlight: bool,
  editor: editor.Editor,
  wheel: adapter.Wheel_State,
 }
@@ -33,7 +34,12 @@ pointer :: proc(w: ^window.Window, user: rawptr, event: window.Pointer) {
  case .Up: kind = .Pointer_Up
  case: return
  }
- if adapter.route(&a.editor, {kind, {event.x, event.y}, 0}) {window.request_display(w)}
+ edge_hit := false
+ if kind == .Pointer_Down {
+  m, ok := window.current_metrics(w)
+  if ok {edge_hit = adapter.connector_hit(&a.editor, {event.x, event.y}, {f64(m.width), f64(m.height)}, {m.pixel_w, m.pixel_h})}
+ }
+ if adapter.route(&a.editor, {kind, {event.x, event.y}, 0, edge_hit}) {window.request_display(w)}
 }
 
 focus :: proc(w: ^window.Window, user: rawptr, active: bool) {
@@ -42,7 +48,7 @@ focus :: proc(w: ^window.Window, user: rawptr, active: bool) {
  if !active {a.wheel = {}}
  kind := adapter.Event_Kind.Blur
  if active {kind = .Focus}
- if adapter.route(&a.editor, {kind, {}, 0}) {window.request_display(w)}
+ if adapter.route(&a.editor, {kind, {}, 0, false}) {window.request_display(w)}
 }
 
 scroll :: proc(w: ^window.Window, user: rawptr, event: window.Scroll) {
@@ -68,7 +74,7 @@ key :: proc(w: ^window.Window, user: rawptr, event: window.Key) -> bool {
  a := (^App)(h.user)
  kind := adapter.Event_Kind.Undo
  if event.key_code == 16 || .Shift in event.modifiers {kind = .Redo}
- if adapter.route(&a.editor, {kind, {}, 0}) {window.request_display(w)}
+ if adapter.route(&a.editor, {kind, {}, 0, false}) {window.request_display(w)}
  return true
 }
 
@@ -81,10 +87,12 @@ build_scene :: proc(a: ^App, m: window.Metrics, suppress_decorations := false) -
  pixels := [2]int{m.pixel_w, m.pixel_h}
  strips, strips_ok := adapter.prepare_strips(p, q, bounds, pixels)
  if !strips_ok {fmt.eprintln("Nodetto draw: invalid or over-capacity connector strips"); return false}
+ color := [4]f32{0.9, 0.9, 0.9, 1}
+ if a.editor.selected == editor.EDGE_SELECTION && !a.suppress_edge_highlight {color = {1, 0.7, 0.2, 1}}
  for i in strips.first..<strips.past {
   pos, size, visible := adapter.strip_box(strips, i, bounds, pixels)
   if !visible {continue}
-  if err := ui.add_decoration(&a.scene, {f32(pos.x), f32(pos.y), f32(size.x), f32(size.y)}, .Ordinary, {0.9, 0.9, 0.9, 1}); err != .None {fmt.eprintln("Nodetto draw: connector decoration failed:", err); return false}
+  if err := ui.add_decoration(&a.scene, {f32(pos.x), f32(pos.y), f32(size.x), f32(size.y)}, .Ordinary, color); err != .None {fmt.eprintln("Nodetto draw: connector decoration failed:", err); return false}
  }
  for id in 0..<2 {
   lo, hi, valid := adapter.node_box(&a.editor, id)

@@ -355,3 +355,49 @@ def wheelCommit (accepted : Bool) (carry : Nat) : Option Nat :=
   if accepted then some carry else none
 
 theorem wheel_rejected (carry : Nat) : wheelCommit false carry = none := by simp [wheelCommit]
+
+-- Selection consumes resolved hits, with the last painted node first.
+inductive Selection where
+  | empty | nodeA | nodeB | edge
+  deriving DecidableEq, Repr
+
+def selectionHit (valid hitA hitB edgeHit : Bool) : Selection :=
+  if !valid then .empty else if hitB then .nodeB else if hitA then .nodeA
+  else if edgeHit then .edge else .empty
+
+structure SelectionState where
+  history : BoundedHistory
+  selected : Selection
+  dragging : Bool
+
+def selectDown (s : SelectionState) (valid hitA hitB edgeHit : Bool) : SelectionState :=
+  let selected := selectionHit valid hitA hitB edgeHit
+  { s with selected := selected, dragging := selected == .nodeA || selected == .nodeB }
+
+def cancelSelectionPreview (s : SelectionState) : SelectionState :=
+  { s with history := { s.history with preview := none }, dragging := false }
+
+theorem selection_node_priority (a edgeHit : Bool) :
+    selectionHit true a true edgeHit = .nodeB := by simp [selectionHit]
+
+theorem selection_edge_hit : selectionHit true false false true = .edge := by rfl
+
+theorem selection_empty (valid edgeHit : Bool) :
+    selectionHit false valid valid edgeHit = .empty := by rfl
+
+theorem selection_preserves_history (s : SelectionState) (v a b e : Bool) :
+    (selectDown s v a b e).history = s.history := by rfl
+
+theorem edge_never_drags (s : SelectionState) :
+    (selectDown s true false false true).selected = .edge ∧
+    (selectDown s true false false true).dragging = false := by exact ⟨rfl, rfl⟩
+
+theorem selection_cancel_preserves_committed (s : SelectionState) :
+    (cancelSelectionPreview s).history.document = s.history.document ∧
+    (cancelSelectionPreview s).history.pairs = s.history.pairs ∧
+    (cancelSelectionPreview s).history.cursor = s.history.cursor ∧
+    (cancelSelectionPreview s).history.capacity = s.history.capacity ∧
+    (cancelSelectionPreview s).history.preview = none ∧
+    (cancelSelectionPreview s).selected = s.selected ∧
+    (cancelSelectionPreview s).dragging = false := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
