@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import trace as document_trace
+from verify import validate_evidence
 
 ROOT = Path(__file__).resolve().parents[3]
 GUARD = 'if !plan.changed {return {.Unchanged, .Unchanged}}'
@@ -32,6 +33,9 @@ def run_test(tree, output):
 
 
 def main():
+    if len(sys.argv) != 2:
+        raise ValueError('expected evidence directory')
+    evidence = validate_evidence(sys.argv[1])
     run_dir = Path(os.environ['RAVEN_RUN_DIR']).resolve(strict=True)
     raven = (ROOT / '.raven').resolve(strict=True)
     if not run_dir.is_relative_to(raven) or run_dir == raven:
@@ -63,9 +67,9 @@ def main():
             'document.candidate_move(&chosen.doc, page, node, {f64(x + 1), f64(y)})')
             if name == 'candidate' else replay_pristine, encoding='utf-8')
         result = run_test(tree, run_dir / ('document-' + name))
-        (run_dir / ('document-' + name + '.log')).write_text(
-            result.stdout + f'\nexit status: {result.returncode}\n', encoding='utf-8')
-        print(f'{name}: exit {result.returncode}; log {run_dir / ("document-" + name + ".log")}', flush=True)
+        with (evidence / ('document-' + name + '.log')).open('x', encoding='utf-8') as log:
+            log.write(result.stdout + f'\nexit status: {result.returncode}\n')
+        print(f'{name}: exit {result.returncode}; log {evidence / ("document-" + name + ".log")}', flush=True)
         if name == 'mutant':
             if result.returncode == 0 or 'first_writer_transitions' not in result.stdout:
                 raise RuntimeError('mutation did not fail at the no-op witness')
@@ -78,15 +82,17 @@ def main():
              '-define:NODETTO_DOCUMENT_PROBE=true', f'-out:{executable}'],
             cwd=tree, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
-        build_log = run_dir / ('document-replay-' + name + '-build.log')
-        build_log.write_text(build.stdout + f'\nexit status: {build.returncode}\n')
+        build_log = evidence / ('document-replay-' + name + '-build.log')
+        with build_log.open('x', encoding='utf-8') as log:
+            log.write(build.stdout + f'\nexit status: {build.returncode}\n')
         print(f'{name} replay build: exit {build.returncode}; log {build_log}', flush=True)
         if build.returncode:
             raise RuntimeError(f'{name} replay compilation failed')
         replay = subprocess.run([str(executable), str(interchange)], cwd=tree,
                                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        replay_log = run_dir / ('document-replay-' + name + '.log')
-        replay_log.write_text(replay.stdout + f'\nexit status: {replay.returncode}\n')
+        replay_log = evidence / ('document-replay-' + name + '.log')
+        with replay_log.open('x', encoding='utf-8') as log:
+            log.write(replay.stdout + f'\nexit status: {replay.returncode}\n')
         print(f'{name} replay: exit {replay.returncode}; log {replay_log}', flush=True)
         if name == 'mutant':
             if replay.returncode == 0 or 'firstWriterTest step 3: mismatch version: expected 1, actual 2' not in replay.stdout:
