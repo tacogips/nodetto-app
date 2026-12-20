@@ -14,6 +14,10 @@ Strip_Range :: struct {
 // prepare_strips rejects invalid metrics and over-capacity visible segments.
 // A completely offscreen band is culled before the capacity check.
 prepare_strips :: proc(a, b, extent: [2]f64, pixels: [2]int) -> (r: Strip_Range, ok: bool) {
+ return prepare_strip_range(a, b, extent, pixels, 8192)
+}
+
+prepare_strip_range :: proc(a, b, extent: [2]f64, pixels: [2]int, limit: int) -> (r: Strip_Range, ok: bool) {
  for v in a {if !dg.is_finite(v) {return {}, false}}
  for v in b {if !dg.is_finite(v) {return {}, false}}
  for i in 0..<2 {if !dg.is_finite(extent[i]) || extent[i] <= 0 || pixels[i] <= 0 {return {}, false}}
@@ -40,7 +44,7 @@ prepare_strips :: proc(a, b, extent: [2]f64, pixels: [2]int) -> (r: Strip_Range,
  lower, upper := min(c0,c1)-half, max(c0,c1)+half
  if !dg.is_finite(lower) || !dg.is_finite(upper) {return {}, false}
  if upper <= 0 || lower >= extent[minor] {return {}, true}
- if past-first > 8192 {return {}, false}
+ if past-first > limit {return {}, false}
  return {first, past, major, start, delta, half}, true
 }
 
@@ -58,4 +62,43 @@ strip_box :: proc(r: Strip_Range, i: int, extent: [2]f64, pixels: [2]int) -> (po
  pos[major], size[major] = f64(i)*step, step
  pos[minor], size[minor] = lower, upper-lower
  return pos, size, true
+}
+
+// Loaded pages group visible samples into at most 256 clipped envelopes.
+Page_Strips :: struct { range: Strip_Range, stride: int }
+
+prepare_page_strips :: proc(a, b, extent: [2]f64, pixels: [2]int) -> (Page_Strips, bool) {
+ for n in pixels {if n < 1 || n > 16384 {return {}, false}}
+ r, ok := prepare_strip_range(a, b, extent, pixels, 16384)
+ if !ok {return {}, false}
+ count := r.past-r.first
+ stride := max(1, (count+255)/256)
+ if r.delta[1-r.major] == 0 && count > 0 {stride = count}
+ return {r, stride}, true
+}
+
+page_strip_box :: proc(s: Page_Strips, first: int, extent: [2]f64, pixels: [2]int) -> (pos, size: [2]f64, visible: bool) {
+ if s.stride <= 0 || first < s.range.first || first >= s.range.past {return {}, {}, false}
+ last := min(first+s.stride, s.range.past)
+ lo := [2]f64{extent.x, extent.y}
+ hi: [2]f64
+ found := false
+ for i in first..<last {
+  p, z, ok := strip_box(s.range, i, extent, pixels)
+  if !ok {continue}
+  for axis in 0..<2 {lo[axis] = min(lo[axis], p[axis]); hi[axis] = max(hi[axis], p[axis]+z[axis])}
+  found = true
+ }
+ if !found {return {}, {}, false}
+ return lo, hi-lo, true
+}
+
+// The same rectangles used for painting are used for picking.
+page_strips_hit :: proc(s: Page_Strips, point, extent: [2]f64, pixels: [2]int) -> bool {
+ if s.stride <= 0 {return false}
+ for i := s.range.first; i < s.range.past; i += s.stride {
+  p, z, visible := page_strip_box(s, i, extent, pixels)
+  if visible && point.x >= p.x && point.y >= p.y && point.x < p.x+z.x && point.y < p.y+z.y {return true}
+ }
+ return false
 }

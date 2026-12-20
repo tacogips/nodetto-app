@@ -13,6 +13,7 @@ parsing and filesystem behavior. Cooperative locking cannot prevent races with
 uncooperative writers. Crash recovery and cross-folder asset resolution are not
 guaranteed.
 
-The next UI step is to replace the fixed scene with the selected page's borrowed
-Emaki views, map selection and drag history to stable IDs, and commit a move on
-release through `plan_move`.
+Run `mise run --jobs 1 verify:page` for the native page gate. Its retained
+verification log and final exit status are reported under `.raven/page-gate-*`.
+The gate requires the page journey driver as well as model, replay, and native
+checks; a missing stage is a failure.

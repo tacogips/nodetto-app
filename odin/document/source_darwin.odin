@@ -7,6 +7,7 @@ import "core:os"
 // Source holds the pinned directory and validated snapshot. Close it after use.
 Source :: struct {
  parent: posix.FD,
+ parent_path: cstring,
  name: cstring,
  identity: posix.stat_t,
  doc: Owned_Document,
@@ -15,6 +16,7 @@ Source :: struct {
 source_close :: proc(source: ^Source) {
  destroy(&source.doc)
  delete(source.name)
+ delete(source.parent_path)
  if source.parent >= 0 { _ = posix.close(source.parent) }
  source.parent = -1
 }
@@ -30,10 +32,17 @@ source_same_stat :: proc(a, b: posix.stat_t) -> bool {
 source_open :: proc(parent_path, name: string) -> (source: Source, ok: bool) {
  source.parent = -1
  if len(parent_path) == 0 || len(name) == 0 || name == "." || name == ".." || strings.contains(name, "/") || strings.contains(name, "\x00") || strings.contains(parent_path, "\x00") {return}
- parent_c := strings.clone_to_cstring(parent_path)
- defer delete(parent_c)
- source.parent = posix.open(parent_c, {.DIRECTORY, .CLOEXEC})
- if source.parent < 0 {return}
+ // Preserve pathname resolution (including symlinks and ..) relative to the
+ // launch directory, rather than resolving it to the pinned directory.
+ if strings.has_prefix(parent_path, "/") {
+  source.parent_path = strings.clone_to_cstring(parent_path)
+ } else {
+  cwd: [16384]byte
+  if getcwd(&cwd[0], len(cwd)) == nil {return}
+  source.parent_path = strings.clone_to_cstring(fmt.tprintf("%s/%s", string(cast(cstring)&cwd[0]), parent_path))
+ }
+ source.parent = posix.open(source.parent_path, {.DIRECTORY, .CLOEXEC})
+ if source.parent < 0 {delete(source.parent_path); source.parent_path = nil; return}
  source.name = strings.clone_to_cstring(name)
  defer if !ok {source_close(&source)}
  fd := posix.openat(source.parent, source.name, {.NOFOLLOW, .NONBLOCK, .CLOEXEC})
@@ -69,6 +78,15 @@ foreign libc {
  flock :: proc(fd: i32, operation: i32) -> i32 ---
  renameatx_np :: proc(fromfd: i32, from: cstring, tofd: i32, to: cstring, flags: u32) -> i32 ---
  arc4random :: proc() -> u32 ---
+ getcwd :: proc(buf: ^byte, size: int) -> ^byte ---
+}
+
+source_parent_matches :: proc(source: ^Source) -> bool {
+ fd := posix.open(source.parent_path, {.DIRECTORY, .CLOEXEC})
+ if fd < 0 {return false}
+ defer _ = posix.close(fd)
+ pinned, current: posix.stat_t
+ return posix.fstat(source.parent, &pinned) == .OK && posix.fstat(fd, &current) == .OK && pinned.st_dev == current.st_dev && pinned.st_ino == current.st_ino
 }
 
 source_probe_env :: proc() -> string {return os.get_env("NODETTO_DOCUMENT_PROBE", context.allocator)}
@@ -86,7 +104,7 @@ when #config(NODETTO_DOCUMENT_PROBE, false) {
 Save_Result :: enum { Saved, Unchanged, Stale, Destination_Ineligible, Invalid, Publish_Failed, Postcommit_Failed }
 
 // Compare a freshly opened regular file, including its identity and every byte.
-source_matches :: proc(parent: posix.FD, name: cstring, expected: []byte, identity: ^posix.stat_t = nil) -> bool {
+source_matches :: proc(parent: posix.FD, name: cstring, expected: []byte, identity: ^posix.stat_t = nil, observed: ^posix.stat_t = nil) -> bool {
  fd := posix.openat(parent, name, {.NOFOLLOW, .NONBLOCK, .CLOEXEC})
  if fd < 0 {return false}
  defer _ = posix.close(fd)
@@ -104,12 +122,14 @@ source_matches :: proc(parent: posix.FD, name: cstring, expected: []byte, identi
  extra: [1]byte
  if posix.read(fd, &extra[0], 1) != 0 {return false}
  after: posix.stat_t
- return posix.fstat(fd, &after) == .OK && source_same_stat(before, after)
+ if posix.fstat(fd, &after) != .OK || !source_same_stat(before, after) {return false}
+ if observed != nil {observed^ = after}
+ return true
 }
 
 // destination_parent and destination_name identify an absent distinct output;
 // pass a negative descriptor for an in-place save.
-source_save :: proc(source: ^Source, plan: Move_Plan, candidate: ^Owned_Document, destination_parent: posix.FD = -1, destination_name: string = "") -> Save_Result {
+source_save :: proc(source: ^Source, plan: Move_Plan, candidate: ^Owned_Document, destination_parent: posix.FD = -1, destination_name: string = "", published_identity: ^posix.stat_t = nil) -> Save_Result {
  when #config(NODETTO_DOCUMENT_PROBE, false) {
   probe := source_probe_env()
   defer delete(probe)
@@ -127,6 +147,7 @@ source_save :: proc(source: ^Source, plan: Move_Plan, candidate: ^Owned_Document
  }
  if flock(i32(source.parent), 2) != 0 {return .Publish_Failed}
  defer _ = flock(i32(source.parent), 8)
+ if !source_parent_matches(source) {return .Stale}
  separate := destination_parent >= 0
  target_parent := source.parent
  target_name := source.name
@@ -181,20 +202,44 @@ source_save :: proc(source: ^Source, plan: Move_Plan, candidate: ^Owned_Document
   if n <= 0 {_ = posix.close(fd); return .Publish_Failed}
   offset += int(n)
  }
+ staged_identity: posix.stat_t
+ identified := posix.fstat(fd, &staged_identity) == .OK
  flushed := posix.fsync(fd) == .OK
  closed := posix.close(fd) == .OK
- if !flushed || !closed {return .Publish_Failed}
+ if !identified || !flushed || !closed {return .Publish_Failed}
  when #config(NODETTO_DOCUMENT_PROBE, false) {
   if probe == "fail_publish" {return .Publish_Failed}
  }
  published := false
+ if !source_parent_matches(source) {return .Stale}
  if separate {published = renameatx_np(i32(target_parent), temp, i32(target_parent), target_name, 4) == 0
  } else {published = posix.renameat(target_parent, temp, target_parent, target_name) == .OK}
  if !published {return .Publish_Failed}
  staged = false
+ if !source_parent_matches(source) {return .Postcommit_Failed}
  when #config(NODETTO_DOCUMENT_PROBE, false) {
   if probe == "postcommit_recheck_fail" {return .Postcommit_Failed}
  }
- if !source_matches(target_parent, target_name, bytes) {return .Postcommit_Failed}
+ published_stat: posix.stat_t
+ if !source_matches(target_parent, target_name, bytes, nil, &published_stat) || published_stat.st_dev != staged_identity.st_dev || published_stat.st_ino != staged_identity.st_ino {return .Postcommit_Failed}
+ if published_identity != nil {published_identity^ = published_stat}
+ return .Saved
+}
+
+// Stage an independent baseline before publication. The caller retains ownership
+// of working, so subsequent edits and history remain valid across saves.
+source_save_working :: proc(source: ^Source, plan: Move_Plan, working: ^Owned_Document) -> Save_Result {
+ if working == nil {return .Invalid}
+ staged, ok := parse(working.snapshot.bytes)
+ if !ok {return .Invalid}
+ defer destroy(&staged)
+ identity: posix.stat_t
+ result := source_save(source, plan, &staged, published_identity = &identity)
+ if result != .Saved {return result}
+ if !source_parent_matches(source) || !source_matches(source.parent, source.name, staged.snapshot.bytes, &identity) || !source_parent_matches(source) {return .Postcommit_Failed}
+ destroy(&source.doc)
+ source.doc = staged
+ staged = {}
+ source.identity = identity
  return .Saved
 }

@@ -63,3 +63,13 @@ candidate_preserves_bytes :: proc(t: ^testing.T) {
  testing.expect(t, string(first.snapshot.bytes) == expected)
  second, _, second_ok := candidate_move(&first, "p", "a", {4,5}); testing.expect(t, second_ok); if second_ok {testing.expect(t, second.snapshot.nodes[0].origin == [2]f64{4,5}); destroy(&second)}
 }
+
+@(test)
+restore_exact_tokens :: proc(t: ^testing.T) {
+ input :: `{"kind":"document","schemaVersion":1,"id":"d"}` + "\n" + `{"kind":"page","id":"p","name":"P","pageKind":"freeform"}` + "\n" + `{"kind":"element","id":"a","page":"p","type":"shape.geo","semantic":{"geo":"rect"},"visual":{"y":-0.0,"x":1e-100,"width":3,"height":4}}`
+ doc, ok := parse(transmute([]byte)string(input)); testing.expect(t, ok); if !ok {return}; defer destroy(&doc)
+ moved, _, good := candidate_move(&doc, "p", "a", {2, 3}); testing.expect(t, good); if !good {return}; defer destroy(&moved)
+ delta, captured := delta_capture(&doc, &moved, "p", "a"); testing.expect(t, captured); if !captured {return}; defer delta_destroy(&delta)
+ restored, valid := restore_delta(&moved, &delta, false); testing.expect(t, valid); if valid {testing.expect(t, string(restored.snapshot.bytes) == input); destroy(&restored)}
+ stale, _, stale_ok := candidate_move(&moved, "p", "a", {4, 3}); if stale_ok {defer destroy(&stale); rejected, accepted := restore_delta(&stale, &delta, false); testing.expect(t, !accepted); if accepted {destroy(&rejected)}}
+}

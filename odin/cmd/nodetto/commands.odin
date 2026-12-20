@@ -3,10 +3,12 @@ package main
 
 import "core:encoding/json"
 import "core:fmt"
+import "core:os"
 import "core:strconv"
 import "core:strings"
 import "core:sys/posix"
 import document "../../document"
+import host "host"
 
 Inspect_Page :: struct {id, name: string}
 Inspect_Node :: struct {id, page_id: string, origin, size: [2]f64}
@@ -26,8 +28,32 @@ split_path :: proc(path: string) -> (string, string) {
  return path[:i], path[i+1:]
 }
 
+open_arguments :: proc(args: []string) -> (path, page_id: string, ok: bool) {
+ if len(args) != 2 && len(args) != 4 {return "", "", false}
+ if args[0] != "open" || len(args[1]) == 0 {return "", "", false}
+ if len(args) == 4 {
+  if args[2] != "--page" || len(args[3]) == 0 {return "", "", false}
+  return args[1], args[3], true
+ }
+ return args[1], "", true
+}
+
 command :: proc(args: []string) -> int {
  if len(args) == 0 {return 1}
+ if args[0] == "open" {
+  path, page_id, valid := open_arguments(args)
+  if !valid {fmt.eprintln("usage: nodetto open FILE [--page ID]"); return 1}
+  parent, name := split_path(path)
+  source, ok := document.source_open(parent, name)
+  if !ok {fmt.eprintln("unable to open or validate document"); return 1}
+  defer document.source_close(&source)
+  if len(page_id) == 0 {
+   if len(source.doc.snapshot.pages) == 0 {fmt.eprintln("document has no pages"); return 1}
+   page_id = source.doc.snapshot.pages[0].id
+  }
+  nonactivating := os.get_env("NODETTO_NONACTIVATING", context.temp_allocator) == "1"
+  return host.run_page(&source, page_id, {title = "Nodetto", width = 800, height = 600, activate = !nonactivating, utility_panel = nonactivating})
+ }
  switch args[0] {
  case "inspect", "validate":
   if len(args) != 2 {fmt.eprintln("invalid command arguments"); return 1}

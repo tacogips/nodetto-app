@@ -91,6 +91,8 @@ the CLI also writes Markdown and a sibling assets directory. See
 
 ## Command line
 
+Open a JSONL document in the native editor with `nodetto open FILE [--page ID]`.
+
 Use `edit --ops` to create snippets and page frames and set page flow. Export a
 document with `--format pdf --document` or `--format markdown --output file.md`;
 see the [document examples](examples/document/README.md).

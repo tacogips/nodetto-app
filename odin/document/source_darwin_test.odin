@@ -32,7 +32,25 @@ source_private_fixture :: proc(t: ^testing.T) {
  source, ok := source_open(string(dir), "file")
  testing.expect(t, ok)
  if ok {
+  // A pinned directory descriptor must not authorize a save after its
+  // pathname has been moved away, even if the original file is untouched.
+  moved := strings.clone_to_cstring(fmt.tprintf("%s-moved", string(dir)))
+  defer delete(moved)
+ testing.expect(t, posix.rename(dir, moved) == 0)
+  testing.expect(t, !source_parent_matches(&source))
+  testing.expect(t, source_save(&source, {}, nil) == .Stale)
+ testing.expect(t, posix.rename(moved, dir) == 0)
+  testing.expect(t, source_parent_matches(&source))
   testing.expect(t, source_matches(source.parent, source.name, source.doc.snapshot.bytes, &source.identity))
+  working, working_ok := parse(source.doc.snapshot.bytes)
+  testing.expect(t, working_ok)
+  if working_ok {
+   plan := Move_Plan{changed = true}
+   testing.expect(t, source_save_working(&source, plan, &working) == .Saved)
+   testing.expect(t, source_save_working(&source, plan, &working) == .Saved)
+   testing.expect(t, string(working.snapshot.bytes) == data)
+   destroy(&working)
+  }
   // An external same-length edit must invalidate the captured snapshot.
   edit := posix.openat(parent, "file", {.WRONLY, .TRUNC})
   testing.expect(t, edit >= 0)
@@ -44,6 +62,13 @@ source_private_fixture :: proc(t: ^testing.T) {
    testing.expect(t, posix.close(edit) == .OK)
    testing.expect(t, !source_matches(source.parent, source.name, source.doc.snapshot.bytes, &source.identity))
    testing.expect(t, !source_matches(source.parent, source.name, source.doc.snapshot.bytes))
+   stale_working, stale_working_ok := parse(source.doc.snapshot.bytes)
+   testing.expect(t, stale_working_ok)
+   if stale_working_ok {
+    testing.expect(t, source_save_working(&source, Move_Plan{changed = true}, &stale_working) == .Stale)
+    testing.expect(t, string(source.doc.snapshot.bytes) == data)
+    destroy(&stale_working)
+   }
    delete(changed)
   }
   source_close(&source)
