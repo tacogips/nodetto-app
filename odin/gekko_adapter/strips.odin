@@ -93,6 +93,26 @@ page_strip_box :: proc(s: Page_Strips, first: int, extent: [2]f64, pixels: [2]in
  return lo, hi-lo, true
 }
 
+// Overlap of a query rectangle (x0, y0, x1, y1) with the painted strip boxes.
+// A degenerate query is a point and follows the half-open picking rule. A
+// rectangle uses the closed overlap and skips boxes whose overlap center is
+// covered by a node, so only the exposed route can be brushed.
+page_strips_overlap :: proc(s: Page_Strips, query: [4]f64, extent: [2]f64, pixels: [2]int, user: rawptr = nil, covered: proc(user: rawptr, point: [2]f64) -> bool = nil) -> bool {
+ if s.stride <= 0 {return false}
+ for v in query {if !dg.is_finite(v) {return false}}
+ if query[0] == query[2] && query[1] == query[3] {return page_strips_hit(s, {query[0], query[1]}, extent, pixels)}
+ for i := s.range.first; i < s.range.past; i += s.stride {
+  p, z, visible := page_strip_box(s, i, extent, pixels)
+  if !visible {continue}
+  box := dg.World_Rect{p.x, p.y, p.x+z.x, p.y+z.y}
+  if !dg.rect_intersects(box, dg.World_Rect{query[0], query[1], query[2], query[3]}) {continue}
+  center := [2]f64{(max(box.min_x, query[0]) + min(box.max_x, query[2])) / 2, (max(box.min_y, query[1]) + min(box.max_y, query[3])) / 2}
+  if covered != nil && covered(user, center) {continue}
+  return true
+ }
+ return false
+}
+
 // The same rectangles used for painting are used for picking.
 page_strips_hit :: proc(s: Page_Strips, point, extent: [2]f64, pixels: [2]int) -> bool {
  if s.stride <= 0 {return false}

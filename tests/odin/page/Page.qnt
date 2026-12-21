@@ -4,10 +4,11 @@
 module Page {
   type Doc = { a: int, b: int, c: int }
   type State = { doc: Doc, saved: Doc, baseline: Doc, stale: bool, h0: Doc, h1: Doc, h2: Doc,
-    cursor: int, count: int, focused: bool, captured: bool, selected: str,
+    cursor: int, count: int, focused: bool, captured: bool, latched: bool, selected: str,
     press: int, original: int, preview: int, op: str, x: int, y: int,
     event: str, result: str }
   pure val initial = { a: 0, b: 10, c: 20 }
+  pure def abs(n: int): int = if (n < 0) -n else n
   // The fixture contains a connector on each page; projection retains only p.
   pure val nodeRecords = Set({ id: "a", page: "p" }, { id: "b", page: "p" }, { id: "c", page: "q" })
   pure val connectorRecords = Set({ id: "ab", page: "p" }, { id: "cc", page: "q" })
@@ -15,7 +16,7 @@ module Page {
   pure val sceneConnectors = connectorRecords.filter(r => r.page == "p").map(r => r.id)
   var s: State
   action init = s' = { doc: initial, saved: initial, baseline: initial, stale: false, h0: initial, h1: initial,
-    h2: initial, cursor: 0, count: 0, focused: true, captured: false,
+    h2: initial, cursor: 0, count: 0, focused: true, captured: false, latched: false,
     selected: "", press: 0, original: 0, preview: 0, op: "init", x: 0, y: 0,
     event: "", result: "init" }
   pure def hit(d: Doc, x: int, y: int): str =
@@ -27,18 +28,23 @@ module Page {
     val origin = if (id == "a") s.doc.a else s.doc.b
     s' = { ...s, op: "begin", x: x, y: y, event: "", result: if (allowed and id != "") "ok" else "rejected",
       selected: if (allowed) id else s.selected, captured: if (allowed) id != "" else s.captured,
+      latched: if (allowed) false else s.latched,
       press: if (allowed and id != "") x else s.press,
       original: if (allowed and id != "") origin else s.original,
       preview: if (allowed and id != "") origin else s.preview }
   }
   action move(x: int, y: int): bool = {
     val ok = s.focused and s.captured
+    // A drag latches once the pointer is more than 3 points from the press.
+    val latched = s.latched or abs(x - s.press) > 3 or abs(y) > 3
     s' = { ...s, op: "move", x: x, y: y, event: "", result: if (ok) "ok" else "rejected",
-      preview: if (ok) s.original + x - s.press else s.preview }
+      latched: if (ok) latched else s.latched,
+      preview: if (ok) (if (latched) s.original + x - s.press else s.original) else s.preview }
   }
   action release(x: int, y: int): bool = {
     val ok = s.focused and s.captured
-    val target = s.original + x - s.press
+    val latched = s.latched or abs(x - s.press) > 3 or abs(y) > 3
+    val target = if (latched) s.original + x - s.press else s.original
     // The replay domain uses horizontal drags and document coordinate bounds.
     val valid = y == 0 and target >= -1000000000 and target <= 1000000000
     val changed = ok and valid and target != s.original
@@ -90,14 +96,15 @@ module Page {
       s.focused and not(s.captured) and s.selected == "" and s.doc == s.saved)
     .then(begin(20, 0)).expect(s.result == "rejected")
     .then(begin(0, 0)).then(move(1, 0)).then(release(0, 0)).expect(s.doc == initial)
-    .then(begin(0, 0)).then(release(3, 0)).expect(s.doc.a == 3)
+    .then(begin(0, 0)).then(release(3, 0)).expect(s.doc == initial and s.cursor == 0)
+    .then(begin(0, 0)).then(release(4, 0)).expect(s.doc.a == 4)
     .then(save("failed")).expect(s.result == "failed" and s.saved == initial and s.doc != s.baseline)
     .then(save("stale")).expect(s.result == "stale" and s.saved == initial)
-    .then(save("saved")).expect(s.result == "saved" and s.saved.a == 3 and s.doc == s.baseline)
-    .then(begin(10, 0)).then(focus(false)).then(release(12, 0)).expect(s.doc.b == 10)
-    .then(focus(true)).then(travel("undo")).then(travel("redo")).expect(s.doc.a == 3)
-    .then(travel("undo")).then(begin(10, 0)).then(release(12, 0))
-    .then(travel("redo")).expect(s.result == "rejected" and s.doc.b == 12)
+    .then(save("saved")).expect(s.result == "saved" and s.saved.a == 4 and s.doc == s.baseline)
+    .then(begin(10, 0)).then(focus(false)).then(release(14, 0)).expect(s.doc.b == 10)
+    .then(focus(true)).then(travel("undo")).then(travel("redo")).expect(s.doc.a == 4)
+    .then(travel("undo")).then(begin(10, 0)).then(release(14, 0))
+    .then(travel("redo")).expect(s.result == "rejected" and s.doc.b == 14)
     .then(save("postcommit_failed")).expect(s.result == "postcommit_failed" and s.stale and s.saved == s.doc and s.baseline != s.doc)
     .then(save("saved")).expect(s.result == "stale")
 }

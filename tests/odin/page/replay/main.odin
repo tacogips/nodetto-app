@@ -41,7 +41,7 @@ compare :: proc(name: string, step: int, expected: q.Row, s: ^Session, result: s
   for element in scene.elements {if element.id == id {
    matches += 1
    x, valid := q.integer(doc_map[id]); if !valid {fmt.eprintf("%s step %d: mismatch scene.nodes.%s.x: expected integer\n", name, step, id); return false}
-   if e.captured && e.selected_id == id {
+   if editor.page_dragging(e) && editor.page_selected(e, id) {
     preview, preview_ok := q.integer(expected["preview"]); if !preview_ok {return false}; x = preview
    }
    if !check(name, step, fmt.tprintf("scene.nodes.%s.x", id), f64(x), element.x) || !check(name, step, fmt.tprintf("scene.nodes.%s.y", id), f64(0), element.y) {return false}
@@ -68,16 +68,31 @@ compare :: proc(name: string, step: int, expected: q.Row, s: ^Session, result: s
  stale, stale_ok := expected["stale"].(bool)
  if !stale_ok || !check(name, step, "stale", stale, !document.source_same_stat(s.source.identity, disk.identity)) {return false}
  keys := [4]string{"cursor", "count", "press", "original"}
+ gesture_captured := node_gesture(e)
  for key in keys {
   want, valid := q.integer(expected[key]); if !valid {fmt.eprintf("%s step %d: mismatch %s: expected integer\n", name, step, key); return false}
+  // Press and original are meaningful only while a node gesture is live.
+  if (key == "press" || key == "original") && !gesture_captured {continue}
   got: i64
-  switch key {case "cursor": got = i64(e.history_cursor); case "count": got = i64(e.history_count); case "press": got = i64(e.press.x); case "original": got = i64(e.original.x)}
+  switch key {case "cursor": got = i64(e.history_cursor); case "count": got = i64(e.history_count); case "press": got = i64(e.press.x); case "original": got = i64(e.movers[0].original.x)}
   if !check(name, step, key, want, got) {return false}
  }
- preview, valid := q.integer(expected["preview"]); if !valid || !check(name, step, "preview", f64(preview), e.preview.x) {return false}
+ preview, valid := q.integer(expected["preview"]); if !valid {return false}
+ if gesture_captured {
+  visible := e.movers[0].original.x
+  if editor.page_dragging(e) {visible = e.movers[0].preview.x}
+  if !check(name, step, "preview", f64(preview), visible) {return false}
+ }
  focused, fok := expected["focused"].(bool); captured, cok := expected["captured"].(bool); selected, sok := expected["selected"].(string); want_result, rok := expected["result"].(string)
  if !fok || !cok || !sok || !rok {fmt.eprintf("%s step %d: mismatch state: malformed fields\n", name, step); return false}
- return check(name, step, "focused", focused, e.focused) && check(name, step, "captured", captured, e.captured) && check(name, step, "selected", selected, e.selected_id) && check(name, step, "result", want_result, result)
+ chosen := ""
+ if len(e.selection) == 1 {chosen = e.selection[0]} else if len(e.selection) > 1 {chosen = "many"}
+ return check(name, step, "focused", focused, e.focused) && check(name, step, "captured", captured, gesture_captured) && check(name, step, "selected", selected, chosen) && check(name, step, "result", want_result, result)
+}
+
+// The single-node model treats an empty press as an uncaptured gesture.
+node_gesture :: proc(e: ^editor.Page_Controller) -> bool {
+ return e.gesture == .Move && len(e.movers) > 0
 }
 main :: proc() {
  if len(os.args) != 2 {fmt.eprintln("usage: replay interchange.json"); os.exit(2)}

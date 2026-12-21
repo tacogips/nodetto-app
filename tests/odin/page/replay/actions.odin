@@ -19,11 +19,15 @@ session_apply :: proc(session: ^Session, action: q.Row) -> (result: string, vali
   if !xok || !yok {return}
   point := [2]f64{f64(x), f64(y)}
   accepted := false
+  // The single-node model has no brush: movement on an empty press is rejected.
+  node := controller.gesture == .Move
   switch op {
   case "begin": accepted = editor.page_begin(controller, point)
-  case "move": accepted = editor.page_move(controller, point)
-  case "release": accepted = editor.page_release(controller, point)
+  case "move": accepted = editor.page_move(controller, point) && node
+  case "release": accepted = editor.page_release(controller, point) && node
   }
+  // The model has no brush, so an empty press ends where it began.
+  if op == "begin" && !accepted && controller.gesture == .Brush {editor.page_cancel(controller)}
   if accepted {return "ok", true}
   return "rejected", true
  case "focus":
@@ -44,7 +48,7 @@ session_apply :: proc(session: ^Session, action: q.Row) -> (result: string, vali
   outcome, ook := action["event"].(string)
   if !ook {return}
   if outcome != "saved" && outcome != "stale" && outcome != "failed" && outcome != "postcommit_failed" {return}
-  if !controller.focused || controller.captured {return "rejected", true}
+  if !controller.focused || editor.page_captured(controller) {return "rejected", true}
   probe := ""
   if outcome == "failed" {probe = "fail_publish"}
   if outcome == "postcommit_failed" {probe = "postcommit_recheck_fail"}

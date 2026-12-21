@@ -4,12 +4,16 @@ package host
 import "core:bytes"
 import "core:fmt"
 import "core:os"
+import "core:hash"
+import "core:strconv"
 import "core:strings"
 import document "../../../document"
 import editor "../../../editor"
 import adapter "../../../gekko_adapter"
+import dg "../../../../vendor/emaki/odin/diagram"
 import paint "../../../../vendor/gekko/scene_paint"
 import ui "../../../../vendor/gekko/ui"
+import viewport "../../../viewport"
 import window "../../../../vendor/gekko/window"
 NODETTO_PAGE_PROBE :: #config(NODETTO_PAGE_PROBE, false)
 import "core:time"
@@ -22,11 +26,22 @@ when NODETTO_PAGE_PROBE {
  }
 }
 
+MARK :: 6.0 // selection corner mark edge, constant in logical points
+KEY_A :: 0
+KEY_ESCAPE :: 53
+
 Page_Session :: struct {
  preview: bool,
  probe: bool,
- probe_interaction, probe_input_done, probe_drag, probe_save, probe_connector: bool,
- selected_connector: string,
+ probe_interaction, probe_input_done, probe_drag, probe_save, probe_connector, probe_multi: bool,
+ // Multi probe: script lines, output directory and the pending frame capture.
+ script: []string,
+ script_bytes: []byte,
+ script_index: int,
+ out_dir, capture_name: string,
+ quads: int,
+ capture_painter: paint.Painter,
+ capture_ready, capture_done, capture_pending: bool,
  phase: int,
  last_completed: u32,
  probe_timer: fixture.Fixture,
@@ -52,37 +67,51 @@ page_pointer :: proc(w: ^window.Window, user: rawptr, event: window.Pointer) {
  point := [2]f64{event.x, event.y}
  #partial switch event.kind {
  case .Down:
-  delete(a.selected_connector); a.selected_connector = ""
-  if !editor.page_begin(&a.controller, point) && a.controller.focused {
-   scene, ok := editor.page_scene(&a.controller)
-   if ok {
-    m := a.metrics
-    extent := [2]f64{m.width, m.height}
-    pixels := [2]int{m.pixel_w, m.pixel_h}
-    scale := f64(a.controller.ticks)/100
-    for i := len(a.controller.content.snapshot.connectors)-1; i >= 0; i -= 1 {
-     edge := a.controller.content.snapshot.connectors[i]
-     if edge.page_id != a.controller.page_id {continue}
-     points: [2][2]f64
-     found: [2]bool
-     for el in scene.elements {
-      if el.id == edge.from_id {points[0] = ([2]f64{el.x+el.w/2, el.y+el.h/2}+a.controller.offset)*scale; found[0] = true}
-      if el.id == edge.to_id {points[1] = ([2]f64{el.x+el.w/2, el.y+el.h/2}+a.controller.offset)*scale; found[1] = true}
-     }
-     if !found[0] || !found[1] {continue}
-     strips, valid := adapter.prepare_page_strips(points[0], points[1], extent, pixels)
-     if valid && adapter.page_strips_hit(strips, point, extent, pixels) {
-      a.selected_connector = strings.clone(edge.id)
-      break
-     }
-    }
-   }
-  }
- case .Drag: _ = editor.page_move(&a.controller, point)
+  // A down during a live gesture means capture was lost; discard it first.
+  if a.controller.gesture != .None {editor.page_cancel(&a.controller)}
+  _ = editor.page_begin(&a.controller, point, .Shift in event.modifiers)
+ case .Drag:
+  // Invalid coordinates abandon the gesture instead of leaving it half-live.
+  if !editor.page_move(&a.controller, point) {editor.page_cancel(&a.controller)}
  case .Up: _ = editor.page_release(&a.controller, point)
  case: return
  }
  window.request_display(w)
+}
+
+// Logical-point route endpoints from the same transient scene that is painted.
+page_route_points :: proc(a: ^Page_Session, scene: dg.Diagram_Doc, edge: document.Connector) -> (points: [2][2]f64, ok: bool) {
+ scale := f64(a.controller.ticks)/100
+ found: [2]bool
+ for el in scene.elements {
+  if el.id == edge.from_id {points[0] = ([2]f64{el.x+el.w/2, el.y+el.h/2}+a.controller.offset)*scale; found[0] = true}
+  if el.id == edge.to_id {points[1] = ([2]f64{el.x+el.w/2, el.y+el.h/2}+a.controller.offset)*scale; found[1] = true}
+ }
+ return points, found[0] && found[1]
+}
+
+// Nodes are painted over routes, so a route pixel under a node is not exposed.
+page_node_covers :: proc(user: rawptr, point: [2]f64) -> bool {
+ a := (^Page_Session)(user)
+ scale := f64(a.controller.ticks)/100
+ world := point/scale - a.controller.offset
+ for n in a.controller.content.snapshot.nodes {
+  if n.page_id == a.controller.page_id && viewport.hit_box(n.origin, n.size, world) {return true}
+ }
+ return false
+}
+
+// The editor asks the host whether an exposed painted route meets a query.
+page_edge_probe :: proc(user: rawptr, scene: dg.Diagram_Doc, edge: document.Connector, query: [4]f64) -> bool {
+ a := (^Page_Session)(user)
+ points, ok := page_route_points(a, scene, edge)
+ if !ok {return false}
+ m := a.metrics
+ extent := [2]f64{m.width, m.height}
+ pixels := [2]int{m.pixel_w, m.pixel_h}
+ strips, valid := adapter.prepare_page_strips(points[0], points[1], extent, pixels)
+ if !valid {return false}
+ return adapter.page_strips_overlap(strips, {query[0], query[1], query[2], query[3]}, extent, pixels, a, page_node_covers)
 }
 
 page_focus :: proc(w: ^window.Window, user: rawptr, active: bool) {
@@ -103,7 +132,22 @@ page_scroll :: proc(w: ^window.Window, user: rawptr, event: window.Scroll) {
 
 page_key :: proc(w: ^window.Window, user: rawptr, event: window.Key) -> bool {
  a := (^Page_Session)((^paint.Host)(user).user)
- if event.kind != .Down || !a.controller.focused || a.controller.captured {return false}
+ if event.kind != .Down || !a.controller.focused {return false}
+ relevant := event.modifiers & {.Shift, .Control, .Option, .Command}
+ // Escape is handled before the capture guards so it can cancel a gesture.
+ if event.key_code == KEY_ESCAPE && relevant == {} {
+  consumed := editor.page_escape(&a.controller)
+  if consumed {window.request_display(w)}
+  return consumed
+ }
+ if editor.page_captured(&a.controller) {return false}
+ // Select-all takes exactly one of Command or Control and never repeats.
+ if event.key_code == KEY_A && (relevant == {.Command} || relevant == {.Control}) {
+  if event.is_repeat {return false}
+  _ = editor.page_select_all(&a.controller)
+  window.request_display(w)
+  return true
+ }
  if event.key_code == 1 && .Command in event.modifiers && .Shift not_in event.modifiers && .Option not_in event.modifiers && .Control not_in event.modifiers {
   changed := !bytes.equal(a.source.doc.snapshot.bytes, a.controller.content.snapshot.bytes)
   result := document.source_save_working(a.source, {changed = changed}, &a.controller.content)
@@ -142,18 +186,13 @@ page_draw :: proc(h: ^paint.Host, w: ^window.Window, frame: window.Frame) -> boo
  // Resolve endpoints against the same transient scene as the node fills.
  for edge in a.controller.content.snapshot.connectors {
   if edge.page_id != a.controller.page_id {continue}
-  points: [2][2]f64
-  found: [2]bool
-  for el in scene.elements {
-   if el.id == edge.from_id {points[0] = ([2]f64{el.x+el.w/2, el.y+el.h/2} + a.controller.offset)*scale; found[0] = true}
-   if el.id == edge.to_id {points[1] = ([2]f64{el.x+el.w/2, el.y+el.h/2} + a.controller.offset)*scale; found[1] = true}
-  }
-  if !found[0] || !found[1] {return false}
+  points, found := page_route_points(a, scene, edge)
+  if !found {return false}
   strips, valid := adapter.prepare_page_strips(points[0], points[1], extent, pixels)
   if !valid {return false}
   when NODETTO_PAGE_PROBE {visible_count := 0}
   tint := [4]f32{0.9, 0.9, 0.9, 1}
-  if edge.id == a.selected_connector {tint = {1, 0.65, 0.1, 1}}
+  if editor.page_selected(&a.controller, edge.id) {tint = {1, 0.65, 0.1, 1}}
   for i := strips.range.first; i < strips.range.past; i += strips.stride {
    p, z, visible := adapter.page_strip_box(strips, i, extent, pixels)
    if visible && ui.add_decoration(&a.scene, {f32(p.x), f32(p.y), f32(z.x), f32(z.y)}, .Ordinary, tint) != .None {return false}
@@ -171,12 +210,25 @@ page_draw :: proc(h: ^paint.Host, w: ^window.Window, frame: window.Frame) -> boo
   p := ([2]f64{el.x, el.y}+a.controller.offset)*scale
   z := [2]f64{el.w, el.h}*scale
   if ui.add_decoration(&a.scene, {f32(p.x), f32(p.y), f32(z.x), f32(z.y)}, .Ordinary, {0.3, 0.5, 0.8, 1}) != .None {return false}
-  if el.id == a.controller.selected_id {
+  if editor.page_selected(&a.controller, el.id) {
+   // White outline plus constant-point yellow corner marks; neither intercepts hits.
    x,y,ww,hh := f32(p.x),f32(p.y),f32(z.x),f32(z.y)
    border := [4][4]f32{{x,y,ww,2},{x,y+hh-2,ww,2},{x,y,2,hh},{x+ww-2,y,2,hh}}
    for b in border {
     if ui.add_decoration(&a.scene, {b[0],b[1],b[2],b[3]}, .Ordinary, {1,1,1,1}) != .None {return false}
    }
+   marks := [4][2]f32{{x-MARK/2,y-MARK/2},{x+ww-MARK/2,y-MARK/2},{x-MARK/2,y+hh-MARK/2},{x+ww-MARK/2,y+hh-MARK/2}}
+   for mark in marks {
+    if ui.add_decoration(&a.scene, {mark[0],mark[1],MARK,MARK}, .Ordinary, {1,0.9,0,1}) != .None {return false}
+   }
+  }
+ }
+ if brush, active := editor.page_brush(&a.controller); active {
+  x, y := f32(brush[0]), f32(brush[1])
+  ww, hh := max(f32(brush[2]-brush[0]), 2), max(f32(brush[3]-brush[1]), 2)
+  edges := [4][4]f32{{x,y,ww,1},{x,y+hh-1,ww,1},{x,y,1,hh},{x+ww-1,y,1,hh}}
+  for b in edges {
+   if ui.add_decoration(&a.scene, {b[0],b[1],b[2],b[3]}, .Ordinary, {0.2,0.9,1,1}) != .None {return false}
   }
  }
  if _, err := ui.commit_frame(&a.scene); err != .None {return false}
@@ -185,7 +237,29 @@ page_draw :: proc(h: ^paint.Host, w: ^window.Window, frame: window.Frame) -> boo
  s.width, s.height, s.scale = m.width, m.height, m.scale
  labels := [1]paint.Label{{text = a.diagnostic, family = "Helvetica", size_pt = 14, tint = {1,1,1,1}, baseline = {10,20}, clip = {0,0,f32(m.width),f32(m.height)}}}
  if len(a.diagnostic) > 0 {s.labels = labels[:]}
- return paint.draw(h.painter, frame, s) == .None
+ drawn := paint.draw(h.painter, frame, s) == .None
+ when NODETTO_PAGE_PROBE {if drawn && a.probe_multi && a.capture_name != "" {page_capture(a, s)}}
+ return drawn
+}
+
+when NODETTO_PAGE_PROBE {
+// Read the just-drawn scene back through the offscreen renderer into the run directory.
+page_capture :: proc(a: ^Page_Session, scene: paint.Scene) {
+ name := a.capture_name
+ a.capture_name = ""
+ if !a.capture_ready {
+  if paint.init(&a.capture_painter, {max_quads = a.quads, max_labels = 1}) != .None {fmt.eprintln("page capture: painter failed"); return}
+  a.capture_ready = true
+ }
+ pixels, err := paint.capture(&a.capture_painter, scene)
+ if err != .None {fmt.eprintln("page capture failed:", err); return}
+ defer paint.release(&pixels)
+ if pixels.format != .BGRA8_Unorm || pixels.stride != pixels.width*4 || len(pixels.data) != pixels.stride*pixels.height {fmt.eprintln("page capture: unexpected layout"); return}
+ path := fmt.tprintf("%s/%s.bgra", a.out_dir, name)
+ if os.write_entire_file(path, pixels.data) != nil {fmt.eprintln("page capture: write failed"); return}
+ fmt.println("multi capture:", name, "width:", pixels.width, "height:", pixels.height, "scale:", a.metrics.scale, "logical:", a.metrics.width, a.metrics.height)
+ a.capture_done = true
+}
 }
 
 page_preview_start :: proc(h: ^paint.Host, w: ^window.Window) -> bool {
@@ -213,6 +287,126 @@ page_preview_close :: proc(h: ^paint.Host, w: ^window.Window, reason: window.Rea
 }
 
 when NODETTO_PAGE_PROBE {
+// Sole selection ID, "" for none and "*" for several.
+probe_selected :: proc(a: ^Page_Session) -> string {
+ s := a.controller.selection
+ if len(s) == 0 {return ""}
+ if len(s) == 1 {return s[0]}
+ return "*"
+}
+
+pointer_kind :: proc(name: string) -> (window.Pointer_Kind, bool) {
+ switch name {
+ case "down": return .Down, true
+ case "drag": return .Drag, true
+ case "up": return .Up, true
+ }
+ return .Move, false
+}
+
+// One script line per settled frame. The harness scripts world coordinates and
+// compares the printed state, captures and saved bytes with its own model.
+page_multi_tick :: proc(a: ^Page_Session) {
+ w := a.probe_window
+ gpu := window.gpu_snapshot(w)
+ if time.since(a.probe_started) >= 300 * time.Second {fmt.eprintln("multi: timeout"); window.request_close(w); return}
+ if a.probe_draws == 0 || gpu.submitted == 0 || !gpu.settled || gpu.finished != gpu.completed || gpu.failed != 0 || gpu.completed <= a.last_completed {return}
+ if a.capture_pending {
+  if !a.capture_done {window.request_display(w); return}
+  a.capture_pending, a.capture_done = false, false
+ }
+ a.last_completed = gpu.completed
+ if a.script_index >= len(a.script) {a.probe_completed = true; window.request_close(w); return}
+ line := a.script[a.script_index]
+ a.script_index += 1
+ if !page_multi_step(a, line) {fmt.eprintln("multi: step failed:", a.script_index, line); window.request_close(w); return}
+ window.request_display(w)
+}
+
+page_multi_step :: proc(a: ^Page_Session, line: string) -> bool {
+ w := a.probe_window
+ f := strings.fields(line, context.temp_allocator)
+ if len(f) == 0 || strings.has_prefix(f[0], "#") {return true}
+ number :: proc(text: string) -> (f64, bool) {return strconv.parse_f64(text)}
+ scale := f64(a.controller.ticks)/100
+ switch f[0] {
+ case "mouse", "wmouse", "wshift", "shift":
+  if len(f) != 4 {return false}
+  kind, kok := pointer_kind(f[1]); x, xok := number(f[2]); y, yok := number(f[3])
+  if !kok || !xok || !yok {return false}
+  if f[0][0] == 'w' {p := ([2]f64{x, y} + a.controller.offset) * scale; x, y = p.x, p.y}
+  if f[0] == "wshift" || f[0] == "shift" {
+   // The pinned synthetic mouse cannot carry modifiers; enter through the callback.
+   page_pointer(w, &a.host, window.Pointer{kind = kind, x = x, y = y, modifiers = {.Shift}})
+   return true
+  }
+  return probe_input.mouse(w, kind, x, y)
+ case "key", "viewkey":
+  if len(f) != 4 {return false}
+  code, cok := strconv.parse_uint(f[1]); flags, fok := strconv.parse_u64(f[3])
+  if !cok || !fok {return false}
+  if f[0] == "key" {return probe_input.key_down(w, u16(code), f[2], flags)}
+  return window.send_synthetic_key(w, .Down, u16(code), f[2], flags)
+ case "scroll":
+  if len(f) != 6 {return false}
+  dy, dyok := strconv.parse_int(f[1]); dx, dxok := strconv.parse_int(f[2]); x, xok := number(f[3]); y, yok := number(f[4])
+  if !dyok || !dxok || !xok || !yok {return false}
+  at := [2]f64{x, y}
+  mods: window.Modifiers
+  if f[5] == "cmd" {mods = {.Command}}
+  _, ok := window.send_synthetic_scroll(w, i32(dy), i32(dx), &at, mods)
+  return ok
+ case "blur": page_focus(w, &a.host, false); return true
+ case "focus": page_focus(w, &a.host, true); return true
+ case "resign": return probe_input.responder(w, false)
+ case "become": return probe_input.responder(w, true)
+ case "failreserve": a.controller.fail_reserve = len(f) < 2 || f[1] != "off"; return true
+ case "env":
+  if len(f) != 2 {return false}
+  if f[1] == "clear" {return os.unset_env("NODETTO_DOCUMENT_PROBE")}
+  return os.set_env("NODETTO_DOCUMENT_PROBE", f[1]) == nil
+ case "conflict":
+  parent := string(a.source.parent_path)
+  aside := fmt.tprintf("%s-aside", parent)
+  replacement := fmt.tprintf("%s-replacement", parent)
+  if page_probe_rename(a.source.parent_path, strings.clone_to_cstring(aside, context.temp_allocator)) != 0 {return false}
+  return page_probe_rename(strings.clone_to_cstring(replacement, context.temp_allocator), a.source.parent_path) == 0
+ case "capture":
+  if len(f) != 2 {return false}
+  a.capture_name, a.capture_pending, a.capture_done = strings.clone(f[1], context.temp_allocator), true, false
+  return true
+ case "state":
+  page_multi_state(a)
+  return true
+ }
+ return false
+}
+
+page_multi_state :: proc(a: ^Page_Session) {
+ c := &a.controller
+ b := strings.builder_make(context.temp_allocator)
+ fmt.sbprintf(&b, "multi state: step: %d sel:", a.script_index)
+ for id, i in c.selection {if i > 0 {strings.write_byte(&b, ',')}; strings.write_string(&b, id)}
+ fmt.sbprintf(&b, " gesture: %v latched: %v focused: %v cursor: %d count: %d offset: %v,%v ticks: %d diag: %q hash: %d len: %d", c.gesture, c.latched, c.focused, c.history_cursor, c.history_count, c.offset.x, c.offset.y, c.ticks, a.diagnostic, hash.fnv64a(c.content.snapshot.bytes), len(c.content.snapshot.bytes))
+ fmt.sbprintf(&b, " dirty: %v nodes:", !bytes.equal(a.source.doc.snapshot.bytes, c.content.snapshot.bytes))
+ for n in c.content.snapshot.nodes {fmt.sbprintf(&b, " %s/%s:%v:%v", n.page_id, n.id, n.origin.x, n.origin.y)}
+ scene, ok := editor.page_scene(c)
+ if ok {
+  strings.write_string(&b, " scene:")
+  for el in scene.elements {fmt.sbprintf(&b, " %s:%v:%v", el.id, el.x, el.y)}
+  strings.write_string(&b, " routes:")
+  for edge in c.content.snapshot.connectors {
+   if edge.page_id != c.page_id {continue}
+   points, found := page_route_points(a, scene, edge)
+   if found {fmt.sbprintf(&b, " %s:%v:%v:%v:%v", edge.id, points[0].x, points[0].y, points[1].x, points[1].y)}
+  }
+ }
+ if brush, active := editor.page_brush(c); active {fmt.sbprintf(&b, " brush: %v,%v,%v,%v", brush[0], brush[1], brush[2], brush[3])}
+ m := a.metrics
+ fmt.sbprintf(&b, " metrics: %v,%v,%v,%v,%v", m.width, m.height, m.pixel_w, m.pixel_h, m.scale)
+ fmt.println(strings.to_string(b))
+}
+
 page_probe_start :: proc(h: ^paint.Host, w: ^window.Window) -> bool {
  a := (^Page_Session)(h.user)
  a.probe_window = w
@@ -222,6 +416,7 @@ page_probe_start :: proc(h: ^paint.Host, w: ^window.Window) -> bool {
 
 page_probe_tick :: proc(user: rawptr, rep: fixture.Report) {
  a := (^Page_Session)(user)
+ if a.probe_multi {page_multi_tick(a); return}
  gpu := window.gpu_snapshot(a.probe_window)
  if time.since(a.probe_started) >= 5 * time.Second {
   fmt.eprintln("page probe: completion timeout")
@@ -255,14 +450,14 @@ page_probe_tick :: proc(user: rawptr, rep: fixture.Report) {
    scale := f64(a.controller.ticks)/100
    start := ([2]f64{50, 40} + a.controller.offset)*scale
    a.probe_destination = ([2]f64{200, 140} + a.controller.offset)*scale
-   if !window.send_synthetic_mouse(a.probe_window, .Down, start.x, start.y, through_window = true) || !a.controller.captured || a.controller.selected_id != "b" {
+   if !window.send_synthetic_mouse(a.probe_window, .Down, start.x, start.y, through_window = true) || !editor.page_captured(&a.controller) || probe_selected(a) != "b" {
     fmt.eprintln("page probe: drag press failed")
     window.request_close(a.probe_window); return
    }
    a.phase = 3
   } else if a.phase == 3 {
    p := a.probe_destination
-   if !window.send_synthetic_mouse(a.probe_window, .Drag, p.x, p.y, through_window = true) || !a.controller.captured {
+   if !window.send_synthetic_mouse(a.probe_window, .Drag, p.x, p.y, through_window = true) || !editor.page_captured(&a.controller) {
     fmt.eprintln("page probe: drag capture failed")
     window.request_close(a.probe_window); return
    }
@@ -270,7 +465,7 @@ page_probe_tick :: proc(user: rawptr, rep: fixture.Report) {
    if !ok {fmt.eprintln("page probe: preview scene failed"); window.request_close(a.probe_window); return}
    incident := false
    for edge in a.controller.content.snapshot.connectors {
-    if edge.page_id != a.controller.page_id || (edge.from_id != a.controller.selected_id && edge.to_id != a.controller.selected_id) {continue}
+    if edge.page_id != a.controller.page_id || (edge.from_id != probe_selected(a) && edge.to_id != probe_selected(a)) {continue}
     incident = true
     points: [2][2]f64
     found: [2]bool
@@ -281,15 +476,15 @@ page_probe_tick :: proc(user: rawptr, rep: fixture.Report) {
     if !found[0] || !found[1] {fmt.eprintln("page probe: edge endpoints missing"); window.request_close(a.probe_window); return}
     fmt.println("page drag edge:", edge.id, "from:", points[0], "to:", points[1])
    }
-   if !incident || a.controller.preview == a.controller.original {fmt.eprintln("page probe: missing drag preview"); window.request_close(a.probe_window); return}
-   a.probe_original = a.controller.original
-   a.probe_preview = a.controller.preview
+   if !incident || len(a.controller.movers) != 1 || a.controller.movers[0].preview == a.controller.movers[0].original {fmt.eprintln("page probe: missing drag preview"); window.request_close(a.probe_window); return}
+   a.probe_original = a.controller.movers[0].original
+   a.probe_preview = a.controller.movers[0].preview
    a.probe_cursor_before = a.controller.history_cursor
-   fmt.println("page drag preview: selected:", a.controller.selected_id, "position:", a.controller.preview, "cursor:", a.probe_cursor_before)
+   fmt.println("page drag preview: selected:", probe_selected(a), "position:", a.probe_preview, "cursor:", a.probe_cursor_before)
    a.phase = 4
   } else if a.phase == 4 {
    p := a.probe_destination
-   if !window.send_synthetic_mouse(a.probe_window, .Up, p.x, p.y, through_window = true) || a.controller.captured {
+   if !window.send_synthetic_mouse(a.probe_window, .Up, p.x, p.y, through_window = true) || editor.page_captured(&a.controller) {
     fmt.eprintln("page probe: drag release failed")
     window.request_close(a.probe_window); return
    }
@@ -297,7 +492,7 @@ page_probe_tick :: proc(user: rawptr, rep: fixture.Report) {
   } else if a.phase == 5 {
    found := false
    for n in a.controller.content.snapshot.nodes {
-    if n.page_id == a.controller.page_id && n.id == a.controller.selected_id {
+    if n.page_id == a.controller.page_id && n.id == probe_selected(a) {
      if n.origin != a.probe_preview {fmt.eprintln("page probe: drag commit failed"); window.request_close(a.probe_window); return}
      fmt.println("page drag committed: selected:", n.id, "position:", n.origin, "cursor before:", a.probe_cursor_before, "after:", a.controller.history_cursor)
      found = true
@@ -323,7 +518,7 @@ page_probe_tick :: proc(user: rawptr, rep: fixture.Report) {
     a.phase = 7
    } else if a.phase == 7 {
     p := a.probe_destination
-    if !window.send_synthetic_mouse(a.probe_window, .Down, p.x, p.y, through_window = true) || !window.send_synthetic_mouse(a.probe_window, .Drag, p.x+20, p.y+20, through_window = true) || !a.controller.captured {fmt.eprintln("page probe: cancellation drag failed"); window.request_close(a.probe_window); return}
+    if !window.send_synthetic_mouse(a.probe_window, .Down, p.x, p.y, through_window = true) || !window.send_synthetic_mouse(a.probe_window, .Drag, p.x+20, p.y+20, through_window = true) || !editor.page_captured(&a.controller) {fmt.eprintln("page probe: cancellation drag failed"); window.request_close(a.probe_window); return}
     a.phase = 8
    } else {
     a.phase = 10
@@ -331,7 +526,7 @@ page_probe_tick :: proc(user: rawptr, rep: fixture.Report) {
    }
   } else if a.phase == 8 {
    p := a.probe_destination
-   if !probe_input.responder(a.probe_window, false) || a.controller.captured || a.controller.focused || !window.send_synthetic_mouse(a.probe_window, .Up, p.x+20, p.y+20, through_window = true) || !probe_input.responder(a.probe_window, true) {fmt.eprintln("page probe: responder recovery failed"); window.request_close(a.probe_window); return}
+   if !probe_input.responder(a.probe_window, false) || editor.page_captured(&a.controller) || a.controller.focused || !window.send_synthetic_mouse(a.probe_window, .Up, p.x+20, p.y+20, through_window = true) || !probe_input.responder(a.probe_window, true) {fmt.eprintln("page probe: responder recovery failed"); window.request_close(a.probe_window); return}
    a.phase = 9
    window.request_display(a.probe_window)
   } else if a.phase == 10 && a.probe_save {
@@ -414,7 +609,7 @@ page_probe_dense_pick :: proc(a: ^Page_Session) -> bool {
   point := p+z/2
   if point.x < extent.x/3 || point.y < extent.y/3 || point.x > extent.x*0.8 || point.y > extent.y*0.8 {continue}
   if !adapter.page_strips_hit(strips, point, extent, pixels) {return false}
-  if !probe_input.mouse(a.probe_window, .Down, point.x, point.y) || a.selected_connector != edge.id || a.controller.captured {return false}
+  if !probe_input.mouse(a.probe_window, .Down, point.x, point.y) || probe_selected(a) != edge.id || a.controller.gesture != .Press {return false}
   if !probe_input.mouse(a.probe_window, .Up, point.x, point.y) {return false}
   fmt.println("page dense resized pick:", edge.id, "point:", point.x, point.y, "box:", p.x, p.y, z.x, z.y)
   return true
@@ -435,11 +630,11 @@ page_probe_connector :: proc(a: ^Page_Session) -> bool {
  node := ([2]f64{60, 60}+c.offset)*scale
  miss := ([2]f64{200, 150}+c.offset)*scale
  before := strings.clone(string(c.content.snapshot.bytes)); defer delete(before)
- if !probe_input.mouse(w, .Down, middle.x, middle.y) || a.selected_connector != "e" || c.captured || c.selected_id != "" {return false}
+ if !probe_input.mouse(w, .Down, middle.x, middle.y) || probe_selected(a) != "e" || c.gesture != .Press {return false}
  if !probe_input.mouse(w, .Drag, middle.x+10, middle.y+10) || !probe_input.mouse(w, .Up, middle.x+10, middle.y+10) || c.history_cursor != 0 || string(c.content.snapshot.bytes) != before {return false}
- if !probe_input.mouse(w, .Down, miss.x, miss.y) || a.selected_connector != "" || c.selected_id != "" {return false}
+ if !probe_input.mouse(w, .Down, miss.x, miss.y) || probe_selected(a) != "" {return false}
  if !probe_input.mouse(w, .Up, miss.x, miss.y) {return false}
- if !probe_input.mouse(w, .Down, node.x, node.y) || a.selected_connector != "" || c.selected_id != "a" || !c.captured {return false}
+ if !probe_input.mouse(w, .Down, node.x, node.y) || probe_selected(a) != "a" || c.gesture != .Move {return false}
  if !probe_input.mouse(w, .Up, node.x, node.y) || c.history_cursor != 0 || string(c.content.snapshot.bytes) != before {return false}
  fmt.println("page connector selection: middle miss node precedence")
  return true
@@ -451,17 +646,17 @@ page_probe_input :: proc(a: ^Page_Session) -> bool {
  c := &a.controller
  if !probe_input.responder(w, true) {return false}
  if !probe_input.mouse(w, .Down, 50, 40) || !probe_input.mouse(w, .Drag, 70, 55) {return false}
- if !c.captured || c.selected_id != "b" || c.preview != ([2]f64{60, 45}) {return false}
+ if !editor.page_captured(c) || probe_selected(a) != "b" || len(c.movers) != 1 || c.movers[0].preview != ([2]f64{60, 45}) {return false}
  scene, ok := editor.page_scene(c)
  if !ok {return false}
  endpoint := [2]f64{}
  for el in scene.elements {if el.id == "b" {endpoint = {el.x + el.w/2, el.y + el.h/2}}}
  if endpoint != ([2]f64{120, 80}) {return false}
- if !probe_input.mouse(w, .Up, 70, 55) || c.captured || c.history_cursor != 1 {return false}
+ if !probe_input.mouse(w, .Up, 70, 55) || editor.page_captured(c) || c.history_cursor != 1 {return false}
  if !probe_input.key_down(w, 6, "z", 1 << 20) || c.history_cursor != 0 {return false}
  if !probe_input.key_down(w, 6, "Z", (1 << 20) | (1 << 17)) || c.history_cursor != 1 {return false}
  if !probe_input.mouse(w, .Down, 70, 55) || !probe_input.mouse(w, .Drag, 80, 65) {return false}
- if !c.captured || !probe_input.responder(w, false) || c.captured || c.focused {return false}
+ if !editor.page_captured(c) || !probe_input.responder(w, false) || editor.page_captured(c) || c.focused {return false}
  if !probe_input.mouse(w, .Up, 80, 65) || c.history_cursor != 1 {return false}
  if a.probe_save {
   conflict := os.get_env("NODETTO_PAGE_CONFLICT", context.temp_allocator) == "1"
@@ -492,7 +687,7 @@ page_probe_input :: proc(a: ^Page_Session) -> bool {
    fmt.println("page save: saved and unchanged")
   }
  }
- fmt.println("page interaction: selected:", c.selected_id, "preview endpoint:", endpoint.x, endpoint.y, "undo redo cursor:", c.history_cursor, "blur cancelled:", !c.captured)
+ fmt.println("page interaction: selected:", probe_selected(a), "preview endpoint:", endpoint.x, endpoint.y, "undo redo cursor:", c.history_cursor, "blur cancelled:", !editor.page_captured(c))
  return true
 }
 
@@ -512,8 +707,17 @@ run_page :: proc(source: ^document.Source, page_id: string, config: window.Confi
  a.preview = os.get_env("NODETTO_PUBLIC_PREVIEW", context.temp_allocator) == "1" && !config.activate
  when NODETTO_PAGE_PROBE {
   mode := os.get_env("NODETTO_PAGE_PROBE", context.temp_allocator)
-  if mode != "" && mode != "frame" && mode != "dense" && mode != "interaction" && mode != "drag" && mode != "save" && mode != "connector" && mode != "transform-save" {fmt.eprintln("page probe: invalid mode"); return 1}
-  a.probe = mode == "frame" || mode == "dense" || mode == "interaction" || mode == "drag" || mode == "save" || mode == "connector" || mode == "transform-save"
+  if mode != "" && mode != "frame" && mode != "dense" && mode != "interaction" && mode != "drag" && mode != "save" && mode != "connector" && mode != "transform-save" && mode != "multi" {fmt.eprintln("page probe: invalid mode"); return 1}
+  a.probe = mode == "frame" || mode == "dense" || mode == "interaction" || mode == "drag" || mode == "save" || mode == "connector" || mode == "transform-save" || mode == "multi"
+  a.probe_multi = mode == "multi"
+  if a.probe_multi {
+   path := os.get_env("NODETTO_MULTI_SCRIPT", context.temp_allocator)
+   a.out_dir = os.get_env("NODETTO_MULTI_OUT", context.temp_allocator)
+   data, read_err := os.read_entire_file(path, context.allocator)
+   if len(path) == 0 || len(a.out_dir) == 0 || read_err != nil {fmt.eprintln("page probe: multi script unavailable"); return 1}
+   a.script_bytes = data
+   a.script = strings.split_lines(string(data), context.temp_allocator)
+  }
   a.probe_connector = mode == "connector"
   a.probe_drag = mode == "drag" || mode == "transform-save"
   a.probe_interaction = mode == "interaction" || mode == "save"
@@ -524,13 +728,18 @@ run_page :: proc(source: ^document.Source, page_id: string, config: window.Confi
  if !ok {fmt.eprintln("Nodetto: invalid page:", page_id); return 1}
  a.controller = controller
  defer editor.page_destroy(&a.controller)
- defer delete(a.selected_connector)
+ a.controller.probe_user = &a
+ a.controller.edge_probe = page_edge_probe
  nodes, edges := 0, 0
  for n in a.controller.content.snapshot.nodes {if n.page_id == page_id {nodes += 1}}
  for e in a.controller.content.snapshot.connectors {if e.page_id == page_id {edges += 1}}
  ui.window_init(&a.scene)
  defer ui.window_close(&a.scene)
- if err := paint.init(&a.painter, {max_quads = nodes + 4 + 256*edges, max_labels = 1}); err != .None {fmt.eprintln("Nodetto: painter initialization failed:", err); return 1}
+ // Every node may carry an outline and corner marks, plus the live brush.
+ a.quads = 9*nodes + 8 + 256*edges
+ defer delete(a.script_bytes)
+ defer if a.capture_ready {paint.destroy(&a.capture_painter)}
+ if err := paint.init(&a.painter, {max_quads = a.quads, max_labels = 1}); err != .None {fmt.eprintln("Nodetto: painter initialization failed:", err); return 1}
  defer paint.destroy(&a.painter)
  a.host = {painter = &a.painter, user = &a, draw = page_draw, scene = {scene = &a.scene, generation = 1, clear = {0.08,0.08,0.08,1}}}
  if a.preview {a.host.on_init = page_preview_start; a.host.on_close = page_preview_close}

@@ -12,7 +12,7 @@ page_overlap_selects_topmost_node :: proc(t: ^testing.T) {
  testing.expect(t, ok)
  if !ok {return}
  defer editor.page_destroy(&e)
- testing.expect(t, editor.page_begin(&e, {5, 5}) && e.selected_id == "front")
+ testing.expect(t, editor.page_begin(&e, {5, 5}) && editor.page_selected(&e, "front"))
  testing.expect(t, editor.page_release(&e, {15, 5}))
  testing.expect(t, e.content.snapshot.nodes[0].origin == [2]f64{0, 0})
  testing.expect(t, e.content.snapshot.nodes[1].id == "front" && e.content.snapshot.nodes[1].origin == [2]f64{10, 0})
@@ -52,12 +52,12 @@ page_history_restores_pristine :: proc(t: ^testing.T) {
  testing.expect(t, ok, "step 0: mismatch document initialization")
  if !ok {return}
  defer editor.page_destroy(&e)
- testing.expect(t, e.history_cursor == 0 && e.history_count == 0 && !e.captured, "step 0: mismatch history or capture")
+ testing.expect(t, e.history_cursor == 0 && e.history_count == 0 && !editor.page_captured(&e), "step 0: mismatch history or capture")
  testing.expect(t, editor.page_begin(&e, {1, 1}), "step 1: mismatch begin")
- testing.expect(t, e.selected_id == "a" && e.captured, "step 1: mismatch stable ID or capture")
+ testing.expect(t, editor.page_selected(&e, "a") && editor.page_captured(&e), "step 1: mismatch stable ID or capture")
  testing.expect(t, editor.page_move(&e, {21, 1}), "step 2: mismatch motion")
  testing.expect(t, editor.page_release(&e, {21, 1}), "step 3: mismatch release")
- testing.expect(t, e.history_cursor == 1 && e.history_count == 1 && !e.captured, "step 3: mismatch history or capture")
+ testing.expect(t, e.history_cursor == 1 && e.history_count == 1 && !editor.page_captured(&e), "step 3: mismatch history or capture")
  testing.expect(t, e.content.snapshot.nodes[0].id == "a" && e.content.snapshot.nodes[0].origin.x == 20, "step 3: mismatch stable ID or origin")
  testing.expect(t, editor.page_undo(&e), "step 4: mismatch undo")
  testing.expect(t, e.history_cursor == 0 && e.history_count == 1, "step 4: mismatch history")
@@ -80,9 +80,9 @@ page_wrong_id_preserves_controller :: proc(t: ^testing.T) {
  testing.expect(t, !accepted, "step 1: mismatch wrong-ID acceptance")
  testing.expect(t, string(e.content.snapshot.bytes) == input, "step 1: mismatch bytes")
  testing.expect(t, e.history_cursor == 0 && e.history_count == 0, "step 1: mismatch history")
- testing.expect(t, !e.captured && e.selected_id == "", "step 1: mismatch capture or selected ID")
+ testing.expect(t, !editor.page_captured(&e) && editor.page_selection_count(&e) == 0, "step 1: mismatch capture or selected ID")
  testing.expect(t, editor.page_begin(&e, {1, 1}), "step 2: mismatch pristine begin")
- testing.expect(t, e.selected_id == "a" && e.captured, "step 2: mismatch stable ID or capture")
+ testing.expect(t, editor.page_selected(&e, "a") && editor.page_captured(&e), "step 2: mismatch stable ID or capture")
  testing.expect(t, editor.page_release(&e, {21, 1}), "step 3: mismatch pristine release")
  testing.expect(t, e.history_cursor == 1 && e.history_count == 1, "step 3: mismatch history")
  testing.expect(t, editor.page_undo(&e), "step 4: mismatch undo")
@@ -104,14 +104,14 @@ page_pointer_pan_zoom_and_blur :: proc(t: ^testing.T) {
  start := ([2]f64{15, 25} + e.offset) * scale
  end := start + [2]f64{20, 30} * scale
  testing.expect(t, editor.page_begin(&e, start))
- testing.expect(t, e.selected_id == "a")
+ testing.expect(t, editor.page_selected(&e, "a"))
  testing.expect(t, editor.page_move(&e, end))
  scene, valid := editor.page_scene(&e)
  testing.expect(t, valid && len(scene.elements) == 1)
  if valid && len(scene.elements) == 1 {testing.expect(t, scene.elements[0].x == 30 && scene.elements[0].y == 50)}
  testing.expect(t, string(e.content.snapshot.bytes) == input)
  editor.page_blur(&e)
- testing.expect(t, !e.captured && !editor.page_release(&e, end))
+ testing.expect(t, !editor.page_captured(&e) && !editor.page_release(&e, end))
  testing.expect(t, string(e.content.snapshot.bytes) == input && e.history_count == 0)
  editor.page_focus(&e)
  testing.expect(t, editor.page_begin(&e, start) && editor.page_release(&e, end))
@@ -129,7 +129,7 @@ page_selection_is_isolated :: proc(t: ^testing.T) {
  testing.expect(t, ok)
  if !ok {return}
  defer editor.page_destroy(&e)
- testing.expect(t, editor.page_begin(&e, {5, 5}) && e.selected_id == "a")
+ testing.expect(t, editor.page_begin(&e, {5, 5}) && editor.page_selected(&e, "a"))
  testing.expect(t, editor.page_release(&e, {15, 5}))
  for n in e.content.snapshot.nodes {
   if n.id == "a" {testing.expect(t, n.origin == [2]f64{10, 0})}
@@ -180,7 +180,7 @@ page_history_maximum_line :: proc(t: ^testing.T) {
  if !ok {return}
  defer editor.page_destroy(&e)
  testing.expect(t, editor.page_begin(&e, {1, 1}))
- testing.expect(t, editor.page_release(&e, {2, 1}))
+ testing.expect(t, editor.page_release(&e, {6, 1}))
  moved := make([]byte, len(e.content.snapshot.bytes))
  defer delete(moved)
  copy(moved, e.content.snapshot.bytes)

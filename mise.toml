@@ -199,6 +199,11 @@ run = "python3 -B tests/odin/document/verify.py"
 description = "Verify the native Odin diagram journey"
 run = "bash tests/odin/verify_diagram.sh"
 
+[tasks."verify:multi"]
+description = "Verify native page multi-selection with Lean, Quint, Odin replay and the real command"
+depends = ["build:raven"]
+run = "python3 -B tests/odin/multi/verify.py"
+
 [tasks."verify:page"]
 description = "Verify the native page journey"
 depends = ["build:raven"]

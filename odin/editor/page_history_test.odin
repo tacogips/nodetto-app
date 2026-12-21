@@ -9,9 +9,9 @@ page_history_exact_bytes :: proc(t: ^testing.T) {
  testing.expect(t, ok); if !ok {return}; defer page_destroy(&e)
  e.history_limit = 1000
  testing.expect(t, page_begin(&e, {1,1}))
- testing.expect(t, page_release(&e, {2,2}))
+ testing.expect(t, page_release(&e, {7,7}))
  moved := string(e.content.snapshot.bytes)
- testing.expect(t, moved != input && e.selected_id == "a")
+ testing.expect(t, moved != input && page_selected(&e, "a"))
  testing.expect(t, page_undo(&e))
  testing.expect(t, string(e.content.snapshot.bytes) == input)
  testing.expect(t, page_redo(&e))
@@ -72,15 +72,15 @@ page_history_evicts_oldest_move :: proc(t: ^testing.T) {
  e, ok := page_init(transmute([]byte)string(input), "p")
  testing.expect(t, ok); if !ok {return}; defer page_destroy(&e)
  e.history_limit = 2
- for x in 10..<13 {
-  testing.expect(t, page_begin(&e, {f64(x+1), 21}))
-  testing.expect(t, page_release(&e, {f64(x+2), 21}))
+ for k in 0..<3 {
+  testing.expect(t, page_begin(&e, {f64(11+5*k), 21}))
+  testing.expect(t, page_release(&e, {f64(16+5*k), 21}))
  }
- testing.expect(t, e.content.snapshot.nodes[0].origin == [2]f64{13, 20})
+ testing.expect(t, e.content.snapshot.nodes[0].origin == [2]f64{25, 20})
  testing.expect(t, page_undo(&e) && page_undo(&e) && !page_undo(&e))
- testing.expect(t, e.content.snapshot.nodes[0].origin == [2]f64{11, 20})
+ testing.expect(t, e.content.snapshot.nodes[0].origin == [2]f64{15, 20})
  testing.expect(t, page_redo(&e) && page_redo(&e) && !page_redo(&e))
- testing.expect(t, e.content.snapshot.nodes[0].id == "a" && e.content.snapshot.nodes[0].origin == [2]f64{13, 20})
+ testing.expect(t, e.content.snapshot.nodes[0].id == "a" && e.content.snapshot.nodes[0].origin == [2]f64{25, 20})
 }
 
 @(test)
